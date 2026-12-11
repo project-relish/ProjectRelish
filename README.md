@@ -17,7 +17,7 @@ What works and what doesn't is in [STATUS.md](STATUS.md); what changed is in [CH
 
 | Repo | What |
 |---|---|
-| [relish](https://github.com/project-relish/relish) | This one: `build.sh`, device manifests, build scripts, docs |
+| [ProjectRelish](https://github.com/project-relish/ProjectRelish) | This one: `build.sh`, device manifests, build scripts, docs |
 | [relish-xnu-sm8150](https://github.com/project-relish/relish-xnu-sm8150) | XNU kernel for SM8150 (Apple's xnu-12377 + the port) |
 | [relish-shim](https://github.com/project-relish/relish-shim) | Boot shim and boot-image tools (ADT, payload, Android boot wrapper, kext prelinker) |
 | [relish-userland](https://github.com/project-relish/relish-userland) | Daemons and tools that run on the phone |
@@ -28,15 +28,19 @@ Every repo has `main` (tested) and `testing` (work in progress).
 
 ## Building
 
-Clone all the repos next to each other, then:
+Clone all the repos next to each other, copy `local.conf.example` to `local.conf` and point it at your own copies of
+the inputs Relish never ships (Apple's KDK, your phone's stock boot image and firmware, ...). Then:
 
 ```
-./build.sh -device hotdogg -ram 12g -os macOS
+./build.sh -device hotdogg -os macOS -bootonly            # kernel + boot image
+./build.sh -device hotdogg -os macOS -bootonly -nokernel  # boot-args / device tree / shim changes only
 ```
 
-**Not wired up yet.** This first snapshot (2026-12-10) holds the code exactly as it was built; `build.sh` reads the
-manifest and prints what it would do. The scripts under `scripts/` still expect the old folder layout until they
-are moved over to this one.
+Options: `-console` (verbose boot), `-ram NNg`, `-name vN`. The image goes to `../out` (or `RELISH_OUT`) and the
+flash commands are printed at the end.
+
+**Wired so far (testing):** macOS boot images. **Not yet:** iOS, building the OS roots (`-rootonly` / full build),
+iOS + macOS in one image, `-os auto`, building the shim. Until then the old scripts under `scripts/` build those.
 
 ## History
 

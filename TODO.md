@@ -1,80 +1,157 @@
-# hotdogg macOS 27: later list
+# Project Relish: to do
 
-Things to come back to after clamshell docking (see `DP-HANDOFF.md`) is done. Not in priority order inside each group.
+Updated 2026-12-10. Phone notes and this file are the same list; this file wins.
 
-## Next (after the vclaude2 test)
-- **Touch mode:** trackpad mode by default, and a five-finger touch toggles between trackpad and touchscreen (absolute)
-  mode, at any time, docked or not. Today the mode only follows DP on/off (SweetHID `setClamshell`, called from
-  `kern.sweet_fb_dp_on`). Plan: SweetHID starts in trackpad mode; a 5-contact touch-down toggles `fPad` (with a haptic
-  tick and an IOLog line); docking no longer forces the mode, it only updates the pointer bounds.
+## Done (2026-12-10)
+- Five-finger trackpad/touchscreen switch, trackpad by default (in vkeychain-sentinel1)
+- Keychain: `security.mac.sandbox.sentinel` sysctl; login keychain created for corey, pop-ups gone
+- Phone panel blanks while docked
+- project-relish org + 6 private repos (main + testing), first snapshot pushed; kernel tree in git for the first time
 
-- **Bluetooth audio plugin:** `/System/Library/Audio/Plug-Ins/HAL/BTAudioHALPlugin.driver` is parked in
-  `/var/local/disabled-audio-plugins/`. coreaudiod's plugin looks up the Mach service `com.apple.BTAudioHALPlugin.xpc`
-  about once a second forever; launchd answers "No such process" (the Bluetooth daemon that vends it is not running
-  on this port), which costs ~50 % coreaudiod + ~70 % launchd. Put it back when Bluetooth works, or make the plugin back off.
+## Next up
+1. **build.sh on `testing`**: drive the real build from the new repo layout (sibling clones, no `$H`/`$WT`/`ios-sweet-latest`
+   paths). Done when `-bootonly` rebuilds vkeychain-sentinel1 with the same result.
+   - `./build.sh -device hotdogg|guacamole -os macOS,iOS|auto [-ram NNg] [-console] [-name vN]`
+   - `-bootonly` (kernels + payloads + boot image, no roots; warns if a listed OS has no root), `-rootonly`,
+     `-nokernel` (reuse the last kernel: boot-args/ADT/shim changes)
+   - `-os auto`: ask the phone over SSH which roots exist (`/data/apple/macos.img`, iOS root), else the last record
+   - Output `device-os-ram-vN.img` + printed flash commands (`ssh guacmac rebootbl`, `fastboot flash boot_b ...`)
+   - Manifests: `manifests/<device>.conf` today; decide whether to move to `<device>.xml` / `<device>-testing.xml`
+2. **iOS + macOS in one boot image**: LZ4-compress each payload (macOS payload 32 MB → ~10 MB deflate, ~7 MB xz), shim
+   decompresses into RAM (payload header flag; uncompressed payloads still boot). Pack with mkmenuboot (menu shows only
+   the OSes in the image + Android). Keep the 46 MiB check. Fallback if it ever doesn't fit: second payload on boot_a
+   (96 MiB) via a small UFS read routine, or payload files on userdata via extent map.
+3. Move guacamole's files from ios-guacamole into relish-device-guacamole
+4. Merge relish-userland `ios/` + `macos/` on testing
+5. Dock after every reboot (until hot-plug): scp dpaux to /tmp, then `/tmp/dpaux dock nopause notpg`
 
-## Fix
-- **Audio**
-  - Speakers, earpiece, mics and headset on macOS, through the ADSP (`userland/audio`, `userland/adsp`). Reuse what the iOS
-    port already has working.
-  - (2026-12-10: the phone speaker already plays on macOS, e.g. `say`, even with sweetaudio=0.)
-- **Audio over DP/HDMI to the dock/TV (low priority):** the DP audio engine (downstream `dp_audio`, MDP `HDMI_DP_CORE_SELECT`), shown as an
-    output device that appears and disappears with the external display.
-- **WindowServer robustness** (with the docking work, if not already done): vsync delivery can stall ("vsyncs sent 0", which
-  is behind the boot stuck on the Apple logo), and a killed WindowServer leaves a stale IOMobileFramebufferUserClient behind.
-- **Leftovers from the DP bring-up:** the 500 mA PD contract (ask the dock for real charging power), reliability when the dock
-  is plugged in before boot, and FAT/exFAT mounting for USB drives on the dock.
+## Bugs
+- WindowServer abort in NativeAdrenoMetal (`nmb_texture_new`), triggered by the App Store. Likely GPU pool or address-space
+  limit (see unified memory). Driver must fail gracefully, not abort()
+- After WindowServer dies: only a cursor until reboot (stale IOMobileFramebufferUserClient)
+- WindowServer vsync delivery can stall ("vsyncs sent 0"; the boot stuck on the Apple logo)
+- Wi-Fi didn't come up once after `ssh guacmac reboot`; fine after another reboot
+- TTS voice extensions crash: libxpc checks the sandbox via Sandbox op 4 (container path). Needs the secinit/container path.
+  axassetsd disabled meanwhile
+- kernel_task ~70%: sweet_usb.c `ud_thread` polls every 1 ms, even docked. Add kernel-PC sampling to sweet_profile
+- WindowServer ~90% CPU when busy
+- lskdd and prngseedd restart ~9 times a minute
+- Crash loops: mobileactivationd, IOMFB_bics_daemon, locationd, Core-Audio-Driver-Service helper
+- Bluetooth audio plugin parked in /var/local/disabled-audio-plugins (Bluetooth daemon missing; it loops on
+  `com.apple.BTAudioHALPlugin.xpc`, ~50 % coreaudiod + ~70 % launchd). Put back when Bluetooth works or make it back off
+- Disabled for now: campo (Siri AI), axassetsd, siriactionsd, xprotectd, endpointsecurityd, Kerberos digest-service,
+  storagekitd (disk loop), PerfPowerServices
+- Minor: `security delete-keychain` on a missing keychain aborts; phone clock 3 h behind Eastern (time zone)
 
 ## Features
-- **Rotation of the internal display**
-  - Reuse the iOS port's sensor-DSP path for the accelerometer.
-  - A small daemon (sweet-rotated) with debounce and hysteresis decides the orientation.
-  - SweetFramebuffer supports 0/90/180/270 and tells macOS the display can rotate, so the Rotation menu appears and
-    WindowServer handles the mode swap.
-  - SweetHID rotates touch to match.
-  - Disabled while docked (clamshell).
-- **External display modes from the EDID:** 1080p120, 1440p120, 3840x1080@120 (may need CVT-RB2 timings) and 5120x1440@60.
-  - This dock gives x2 lanes, so the ceiling is HBR3 x2, about 13 Gb/s.
-  - Anything wider than 2560 needs the dual-mixer path LM2+LM3 -> MERGE_3D_1 -> INTF0.
-  - The pixel clock, MDP clock vote, TU/MSA and timing should all come from the selected mode.
-- **VideoToolbox on the Venus video block:** hardware H.264/HEVC decode (up to 4K60) and encode (about 4K30).
-  - Smooth video in Safari and QuickTime.
-  - Required for Final Cut Pro H.264/HEVC export; ProRes may export in software.
-- **Final Cut Pro (for fun)**, in four milestones: it launches (needs a Metal device that passes its checks), a 1080p project
-  plays back, a ProRes export finishes, then H.264/HEVC through Venus.
-- **iServices groundwork:** give the port a clean, stable identity of its own: serials, a built-in en0 with a stable MAC, and
-  persistent NVRAM. Expect iMessage/FaceTime/Apple Pay/Find My to need Apple-silicon attestation, which the phone does not
-  have. App Store and iCloud sign-in may partly work. No FairPlay bypass, and no copying another device's identity.
+- Clamshell: DP hot-plug, auto dock/undock (sweetfb_dp=1 + dpaux for now); dock plugged in before boot; FAT/exFAT USB drives
+- EDID modes: 1080p120, 1440p120, 3840x1080@120 (CVT-RB2), 5120x1440@60. Dock is HBR3 x2 (~13 Gb/s); over 2560 wide needs
+  the dual mixer LM2+LM3 → MERGE_3D_1 → INTF0; pixel clock, MDP vote, TU/MSA and timing from the selected mode
+- Real trackpad gestures: present touch as an Apple multitouch device (Snapintosh SnapI2CHID approach)
+- Rotation of the internal display: sensor-DSP accelerometer (from iOS), sweet-rotated daemon (debounce/hysteresis),
+  SweetFramebuffer 0/90/180/270 + Rotation menu, SweetHID rotates touch, off while docked
+- Charging: dock gives only 500 mA; negotiate more over PD
+- Audio: speakers, earpiece, mics, headset through the ADSP (reuse iOS). HDMI/DP audio low priority (phone speaker works)
+- Cellular data on macOS (no calls/SMS): boot modem + rmtfs (reuse wland QMI), QMI data call, kernel network interface
+  (kext), keep-alive daemon; later a menu-bar icon. LTE first, McLaren 5G later
+- Pop-up camera as a macOS webcam (reuse sweet_camhw, kext)
+- VideoToolbox on Venus: hardware decode (to 4K60) / encode (~4K30): smooth video, FCP H.264/HEVC export
+- Device identity: the phone's own serial (androidboot.serialno; fallback socinfo) into the device tree; model name from the
+  device profile; stable UUID from the serial; keep the internal model ID Apple-compatible ("iPhone 14 Pro" from D73 is
+  cosmetic, leave it)
+- IPA installer (iOS): unencrypted IPAs only; refuse App Store-encrypted ones. relish-install: ldid ad-hoc sign keeping the
+  app's entitlements, then installd (sweetcsoff / AMFI op 96). Later an "Open in → Install" app, then ideviceinstaller
+  - OpenGL apps: first test Apple's GL-on-Metal (AppleMetalGLRenderer) unmodified; if it fails, detect OpenGLES in the
+    Mach-O and inject libsweet-gl
+  - iCloud/Game Center apps (Minecraft): cloud daemons report "no account" cleanly
+  - Experiment: unencrypted iOS apps on macOS via iOSSupport
+- Local SEP features in software (keychain/Local Items, data-protection keys, LocalAuthentication): extend SweetKeyStore
 
-## Speed (measure first: per-frame compose time, emulation traps per instruction and process, which core WindowServer runs on)
-1. **Hardware-layer compositing:** let the MDP's VIG/DMA pipes blend the layers instead of the kernel compositing on the CPU
-   (3-25 ms per frame today).
-2. **Emulation hot spots:** about 5-9k traps a second of ARMv8.4 LDAPUR/STLUR, mostly in WindowServer. Patch or rewrite the
-   hottest call sites.
-3. **GPU:** real Metal on the Adreno 640 (it sits at 0% busy today).
-4. **Scheduling and frequency:** WindowServer and the foreground app on the 2.96 GHz prime core at full clock; check the
-   CPU governor.
+## GPU and memory (shared iOS/macOS)
+- Unified memory, replacing the sweet_gpu.c pool:
+  - First check: real GPU page tables, or one flat pool mapping? (flat = harder; Snapintosh SMMU mapper)
+  - Gains: ~11 GB usable, no pool size limit, fewer iOS app kills
+  - Keep the per-process caps (256 MiB default, `sweetgpucap=`); add a global ceiling; count GPU memory in app footprints
+  - Leave firmware memory alone (maybe reclaim unused subsystems later, ~100–300 MB)
+- Goal: system UI at a solid 90 Hz on both OSes (11.3 ms/frame); games at 60 fine. Check with the SWEET FB swap-gap
+  counters. In order:
+  1. Stop the CPU copy/compose of every frame (~3.7 ms): scan out the GPU surface or blit on the GPU
+  2. Hardware layers: macOS cursor; iOS video, keyboard, overlays
+  3. UBWC + GPU clock governor (iOS first; it was GPU-bound at ~16 ms)
+  4. Pipeline pre-warming for the system UI (record WindowServer/backboardd/SpringBoard pipelines, build at image time)
+  5. Frame overlap; profile and cache pipelines/descriptors/command buffers
+- Shader cache: compile off the frame (async / helper process); per-app cache in the app container; one cache layer, keyed
+  with the driver version
+- Long term: AIR→NIR front end (like Snapintosh air2ir3) + Mesa ir3 + Turnip's a6xx command code without Vulkan = a native
+  Metal driver from Mesa parts. Fewer translation bugs; biggest win for iOS games
+- Snapintosh (MIT) lessons: split big GPU copies into ≤1 MiB chunks, size-classed pools, cursor in the display driver.
+  Their command buffers are a8xx (we're a6xx)
 
-## What to strive for: a daily-drivable pocket Mac
-The target is a phone you can dock at a desk and use like a 2018/2019 MacBook Air, then undock and carry. That means:
-- **Dock and go always works:** plugging and unplugging (dock first, TV first, at boot, while asleep) never needs a reboot,
-  and the desktop moves cleanly between the panel and the TV.
-- **A responsive desktop at 1080p60:** compositing off the CPU and the emulation hot spots fixed. That is about what makes it
-  feel like the Air rather than a demo.
-- **Sleep and wake, and battery:** screen-off/lid-close behaviour, CPU idle states, charging over PD while docked, and
-  thermals that hold clocks on a dock.
-- **Peripherals:** Bluetooth keyboard and mouse, and USB 3 keyboard/mouse/drives through the dock.
-- **Audio everywhere:** phone speakers and headset undocked, the TV/dock when docked.
-- **Video plays smoothly:** VideoToolbox on Venus.
-- Then the fun extras: rotation, high-refresh external modes, Final Cut Pro.
+## Power and thermal
+- Deep CPU idle states (beyond WFI), then sleep/wake
+- OS-side gentle throttling from skin, battery and CPU/GPU sensors into sweet_cpufreq and the GPU governor; slow charging
+  when hot. Hardware only has LMh clamps and a ~110–120 °C emergency reset
 
-Parked (curiosity only): multiple external displays. The chip has 2 DP streams via MST; the work dock mirrors one stream to
-all 3 outputs, as One UI does.
+## Architecture
+- Kexts:
+  1. Harden prelink (no fixed-address kernel patches, clear failures, load report at boot)
+  2. Auxiliary kext collection file on the root FS (update drivers by copying a file + reboot, no reflash)
+  3. Runtime load/unload tool for development
+  - Move SweetHID first, then backlight, battery, haptics, audio, camera, PD/DP, new drivers
+  - Keep early boot, root disk path, emulation, memory/timers and the AMFI/Sandbox stand-ins in the kernel
+- One kernel per OS for both phones: hard-coded addresses (GPU pool, ZAP_META_PA, memory layouts, display buffers) and
+  board constants into the ADT; per-phone drivers as kexts. First check the tree still builds for the 7 Pro
+- Sandbox sentinel patch: applied by `mkmacos27kernel.sh` in the old layout; it's in the relish kernel source now, drop the
+  script step when build.sh takes over
 
-## 2026-12-10 (vkeychain-sentinel1)
-- DONE: keychain sentinel sysctl works; corey's login keychain created + set as default/login (as root keychain too).
-- DONE: five-finger trackpad/touchscreen toggle works.
-- Wi-Fi did not come up on one boot after `ssh guacmac reboot` (ssh timed out); fine after another reboot. Intermittent; watch for it.
-- `security delete-keychain` on a missing keychain aborts (Abort trap 6). Minor.
-- Phone clock reads 3 h behind Eastern (time zone probably Pacific).
-- Sentinel patch is applied by tools/mkmacos27kernel.sh, not committed into sweet_amfi.c yet: fold into source in the Relish move.
+## Workflow
+- Git: commit and tag every flashed image; image carries its commit hash (manifest + uname)
+- Every commit that changes build or boot behaviour updates build.sh and README in the same commit; pre-commit reminder
+- README: generated sections (working/not working from STATUS.md, recent changes from CHANGELOG.md) via
+  `tools/update-readme.sh` in the pre-commit hook; optional badges
+- STATUS.md is the one-page source of truth (fill in the iOS rows)
+- Phone doctor script: crash loops, CPU, kexts, display/DP, touch, Wi-Fi, keychain; pass/fail
+- Unattended setup: command runner (launchd runs scripts from outputs/claude-queue/); rebootbl on the phone; panic →
+  restart reason bootloader, panic text saved; watchdog (wait for SSH, else flash last-good to boot_b and report); screen
+  dumps via /dev/pmem (DP 0x9d200000 1920×1080, panel 0x9c000000) to PNG
+- Codex: specific tasks only. Exact files; back up first (.before-<task>); log every change + undo in NOTES.md; new version
+  names; never flash or reboot the phone; stop and report when unsure
+
+## Repos, branches, versions
+- Org `project-relish` (private until AUDIT.md is clear): ProjectRelish (main repo), relish-xnu-sm8150, relish-shim, relish-userland,
+  relish-device-hotdogg, relish-device-guacamole. Later maybe relish-gpu (NativeAdrenoMetal, metal2vulkan, Mesa fork, MIT)
+- Branches (every repo): main = stable (built, flashed, phone-doctor passed; release tags); testing = in progress; optional
+  short-lived feature/* off testing. Promote by merging testing → main and tagging. The OS is a build option (`-os`), not a
+  branch
+- OS versions: branches, not repos. main/testing = newest (28); previous = release/27. Branch only the repos that differ
+  (mainly the kernel). `build.sh ... -version 28`, default newest
+- Retire old repos: keep as they are; tag `final-before-relish`, add a "moved to Project Relish" notice, archive. New README
+  "History" links each old repo, its final tag and commit hash
+- Website: when the repos go public, `site/` moves to a public `project-relish/project-relish.github.io` repo (GitHub
+  Pages, https://project-relish.github.io; Pages needs a public repo on a free org). Update the text first: Relish name and
+  tagline, device table from STATUS.md, links to the new repos, the unofficial / no Apple files / build-it-yourself note
+- Adding devices: same SoC = manifest + device-tree data + kexts (no kernel changes); new SoC = also SoC support in the kernel
+  repo, SoC kexts, GPU support. Device template + PORTING.md (staged bring-up), a maintainer per device, a STATUS column each
+
+## Naming
+- Tagline: "macOS and iOS on Android phones. Bring your own device."
+- Remove "sweet" (the Redmi Note 10 Pro codename) → Relish/RELISH/relish everywhere (board config, drivers, logs, boot-args,
+  tools, kext IDs `org.relish.driver.*`); SoC folders relish/soc/sm8150; devices keep vendor codenames
+  - mapping table + rename script; old boot-arg/sysctl names accepted during the transition
+  - order: docs → logs → userland/root → boot-args/sysctls → kernel files → IOKit classes/kext IDs; on its own branch
+
+## Credits and legal
+- CREDITS.md + LICENSES/ + SPDX headers. Known: ios-sweet, HackiOS, ios-topaz, XNU (APSL), Apple hfs/libpthread/
+  IOStorageFamily/IOPCIFamily (APSL), BearSSL (MIT), Mesa (MIT), Linux drm/msm (reference, GPL), OnePlus kernel (dbgbus
+  table, GPL), Snapintosh (ideas). Audit for others: metal2vulkan, UniXNU, OneiOS, shim origin (see AUDIT.md)
+- Licensing: MIT → GPL OK (keep notices); GPL → MIT not. APSL is GPL-incompatible: no GPL code in the kernel or kexts.
+  Userland: MIT or GPL
+- Publish only our own code, never Apple files or pre-built images; users download from Apple and build locally (KDK under
+  their own account); never sell; README says it's unofficial and Apple's licence terms apply
+- Out of scope: FairPlay bypass, Apple identity/attestation spoofing, server-facing SEP emulation, iOS App Store apps. Mac App
+  Store: one honest sign-in test with the phone's own identity; stop if refused
+
+## Remember
+- `sb=2` was the battery setting (now `sweetbattery=2`); the kernel security mode is `sweetsecurity`
+- The real security kexts (AMFI, Sandbox, Image4) are commented out in usb-host.txt on purpose
+- `ssh guacmac` logs in as root; per-user things (keychain) need `launchctl asuser 501 sudo -H -u corey ...`

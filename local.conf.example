@@ -1,0 +1,20 @@
+# local.conf: where YOUR copies of the inputs Relish never ships are. Copy to local.conf (git-ignored) and edit.
+# Everything here comes from Apple (downloaded under your own account) or from your own phone.
+
+# Apple Kernel Debug Kit 27.2 (26B123), expanded: .../KDK.pkg/Payload/System/Library/Extensions
+KDK=/path/to/kdk-26B123/KDK.pkg/Payload/System/Library/Extensions
+# Bootstrap kernel SDK the XNU build links against (headers + libcc_kext.a), and the macOS firehose archive
+KERNEL_SDK_BOOTSTRAP=/path/to/sdk-ios26
+MACOS_FIREHOSE=/path/to/libfirehose_kernel.a
+# Your phone's stock boot image (header fields + DTB), e.g. a dump of boot_a
+STOCK_BOOT=/path/to/boot_a.bin
+# A built shim Image for this phone (relish-shim/shim/build.sh BOARD=hotdogg); build.sh will build it itself later
+SHIM_IMAGE=/path/to/shim/out/Image
+# Apple device trees (research/ios26/d73ap.adt) and the phone's firmware (research/gpu/fw-hotdogg, dtb/hotdogg/...)
+RELISH_RESEARCH=/path/to/research
+RELISH_DTB=/path/to/dtb
+# The macOS root file's extent map, pulled from the phone (/data/apple/macos.img.map)
+MACOS_MAP=/path/to/macos.img.map
+# Optional: where builds and images go (default ../build and ../out next to the repos)
+#RELISH_BUILD=
+#RELISH_OUT=

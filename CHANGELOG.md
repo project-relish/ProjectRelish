@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-11 (testing): build.sh builds macOS boot images
+- `./build.sh -device hotdogg -os macOS -bootonly [-nokernel] [-console] [-ram] [-name]`: the old
+  tools/hotdogg-macos-boot.sh steps on the new layout; inputs from `local.conf` (git-ignored, see local.conf.example).
+- hotdogg's macOS boot-args, ADT flags and kext list moved into the device repo and manifest.
+- relish-shim: mkadt.py takes RELISH_RESEARCH / RELISH_DTB; new adt-set-socname.py. relish-device-hotdogg:
+  SweetUSBPCI/build.sh takes XNU_EXPORT_HDRS.
+
 ## 2026-12-10: first Relish snapshot (vkeychain-sentinel1)
 - Code moved from ios-guacamole / ios-hotdogg into the project-relish repos. The kernel tree is in git for the first
   time (before this, only diff snapshots were).
