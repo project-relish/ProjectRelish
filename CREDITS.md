@@ -1,17 +1,33 @@
 # Credits
 
-Project Relish builds on the work of others. This list is being completed by the licence audit (AUDIT.md);
-anything missing is an oversight, please open an issue.
+Project Relish builds on other people's work. Each piece keeps its own licence and copyright notices; the licence
+files sit next to the code. Anything missing here is an oversight: please open an issue.
 
-| Project | Used for | Licence |
-|---|---|---|
-| Apple XNU (apple-oss-distributions/xnu, xnu-12377.121.6) | Kernel base | APSL-2.0 |
-| Apple hfs (open source) | `bsd/sweet_hfs` | APSL-2.0 |
-| Apple libpthread (open source) | `bsd/pthread/sweet_libpthread` | APSL-2.0 |
-| Apple IOStorageFamily (open source) | `iokit/IOStorageFamily` | APSL-2.0 |
-| Apple IOPCIFamily 726.0.5 (open source) | Headers for `SweetUSBPCI` | APSL-2.0 |
-| UniXNU (zeta) | PAC lowering for arm64e code (`relish-shim/tools/pac/zeta_userland_pauth.py`) | BSD-2-Clause-Patent |
-| BearSSL (Thomas Pornin) | Kernel AES (`libkern/crypto/sweet_bearssl`) | MIT |
-| Mesa / Turnip | Adreno Vulkan driver (`userland/*/mesa`, `turnip`) | MIT |
-| Linux kernel, Qualcomm msm downstream | Hardware reference for the SM8150 drivers | GPL-2.0 (reference only) |
-| ios-sweet | The original port this grew from | to be confirmed |
+## Code in these repositories
+
+| Project | Where | Used for | Licence |
+|---|---|---|---|
+| [Apple XNU](https://github.com/apple-oss-distributions/xnu) xnu-12377.121.6 | relish-xnu-sm8150 (commit 1) | Kernel base | APSL-2.0 |
+| Apple hfs (open source) | relish-xnu-sm8150 `bsd/sweet_hfs` | HFS+ | APSL-2.0 |
+| Apple libpthread (open source) | relish-xnu-sm8150 `bsd/pthread/sweet_libpthread` | pthread kext code | APSL-2.0 |
+| Apple IOStorageFamily (open source) | relish-xnu-sm8150 `iokit/IOStorageFamily` | Storage stack | APSL-2.0 |
+| Apple libTrustCache headers (from xnu-8796.101.5) | relish-xnu-sm8150 `EXTERNAL_HEADERS/TrustCache` | Trust cache interface | APSL-2.0 |
+| Apple IOPCIFamily 726.0.5 headers (open source) | relish-device-hotdogg `SweetUSBPCI/iopcifamily-726.0.5` | PCI headers for SweetUSBPCI | APSL-2.0 |
+| [BearSSL](https://bearssl.org) (Thomas Pornin) | relish-xnu-sm8150 `libkern/crypto/sweet_bearssl` | Kernel AES | MIT |
+| [UniXNU](https://github.com/UniXNU) (zeta) | relish-shim `tools/pac/zeta_userland_pauth.py` | arm64e → arm64 PAC lowering | BSD-2-Clause-Patent |
+| HakiOS (the HakiOS authors) | relish-userland `*/camera`, `*/audio` | Camera and audio services | MIT |
+| [ios-flame](https://github.com/NWylynko/ios-flame) (dipa-studio) | relish-userland `*/flame`, `*/wland` | iOS tools, Wi-Fi daemon base | MIT |
+| [ios-topaz](https://github.com/MakrSas/ios-topaz), [hackios-xnu-kernel](https://github.com/oosexgang/hackios-xnu-kernel) (OOSEX GANG) | relish-userland `*/gpu`, `*/mesa` | EAGL on Mesa, Mesa build | MIT |
+| NativeMetal contributors (UniXNU's bridge) | relish-userland `*/metal2/bridge` | Metal → Vulkan bridge | MIT |
+| [metal2vulkan](https://github.com/steelbrain/metal2vulkan) | relish-userland `*/metal2/bridge/patches` (patches; fetched at build) | Metal on Vulkan | GPL-2.0-or-later OR LGPL-3.0-or-later |
+| [Mesa](https://mesa3d.org) / Turnip / freedreno | fetched at build (`*/mesa`, `*/turnip` hold scripts and patches) | Adreno Vulkan / GL | MIT |
+| Linux msm kernel (`sde_dbg.c`) | relish-userland `macos/usb/dbgbus_sm8150.h` (a table) | DP debug bus names | GPL-2.0-only |
+| [Carlito](https://fonts.google.com/specimen/Carlito) font | relish-shim `shim/art` (rendered into the menu pictures) | Menu picture lettering | OFL-1.1 |
+
+## Projects we learned from
+
+- **ios-sweet**: the original port this grew from.
+- **Linux kernel, Qualcomm msm downstream and the OnePlus kernels**: hardware reference (register addresses,
+  clocks, pins, init sequences). Facts only in the kernel; no GPL source is in relish-xnu-sm8150.
+- **Snapintosh** (MIT): ideas for the GPU, display and trackpad work.
+- **postmarketOS / LineageOS device trees** and the people who documented the SM8150 phones.

@@ -26,7 +26,9 @@ Updated 2026-12-10. Phone notes and this file are the same list; this file wins.
      `tools/mkrelishboot.py` packer. hotdogg-boot_b-relish-multi1.img (iOS v33 + macOS sentinel1, 35 MB, ramdisk
      18.7 MiB): menu + iOS boot OK, but inflate with caches off took ~1 min. multi2: caches on for the inflate
      (`mmu_enable_ranges`): kernel on screen ~3 s. relish4 (build.sh -os macOS,iOS,Android): menu, touch, Options
-     and the console fix tested OK 2026-12-11. Still to check: each option's effect, Android from the new menu
+     and the console fix tested OK 2026-12-11. Options tested: No Metal on macOS and Single user do not boot (macOS
+     needs Metal for WindowServer): No Metal is iOS-only now, Single user removed. Still to check: the other
+     options, Android from the new menu
    - Android as a build option: `-os macOS,iOS,Android`; packer adds a marker, the shim shows Android only with it
      (old images keep it); manifest says where that phone's Android lives (hotdogg: recovery_b, chosen at shim build)
    - Menu pictures per OS from `local.conf` (`MENU_ART_IOS/MACOS/ANDROID`, via mkmenuart.py, like android-icon.bin);

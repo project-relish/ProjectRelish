@@ -1,20 +1,22 @@
 # Before going public
 
-The repos stay private until every item here is cleared.
+Checked 2026-12-11. The repos hold only our own code and open-source code under its own licence; no Apple binaries,
+firmware or IPSW content.
 
-- [ ] `relish-xnu-sm8150/EXTERNAL_HEADERS/TrustCache` and `EXTERNAL_HEADERS/CoreEntitlements/V2`: where did they come
-      from (Apple open source, or the KDK/SDK)? Remove or replace if not open source.
-- [ ] Licence header for our own kernel files (`sweet_*`, `redwood_*`, `flame_*`): MIT or APSL.
-- [ ] `bsd/sweet_hfs`, `bsd/pthread/sweet_libpthread`, `iokit/IOStorageFamily`: confirm they are Apple open source and
-      keep their APSL headers.
-- [ ] `relish-device-hotdogg/macos/kexts/patches.txt`: check the patches carry no Apple code bytes beyond what a
-      patch needs.
-- [ ] `scripts/*/ios27root` and other `.plist` files: no copies of Apple's own files.
-- [ ] Every "WARN binary" from relish-import.sh: remove built binaries and anything from Apple.
-- [ ] `relish-shim/shim/art`: boot-menu pictures (`ios27.png`, `macos27.png`, `android.png` and the `.bin` made from
-      them). No Apple or Google logos in a public repo: replace with our own art.
-- [ ] `relish-device-hotdogg/macos/kexts/SweetUSBPCI/iopcifamily-726.0.5`: Apple IOPCIFamily headers (open source,
-      APSL-2.0): keep the licence headers, credit them.
-- [ ] userland Mesa/Turnip: keep their licence files.
-- [ ] Rename `sweet` → `relish` (on testing).
-- [ ] Old `xnu/ios27/*.diff`, `xnu/macos27/*.diff`: confirm each is in the kernel tree.
+- [x] `EXTERNAL_HEADERS/TrustCache`: Apple's own open-source headers (xnu-8796.101.5), APSL-2.0.
+      `EXTERNAL_HEADERS/CoreEntitlements/V2`: our own stand-ins.
+- [x] Our kernel files without an Apple header: MIT (`LICENSE-RELISH.txt`); Apple's files and changes inside them:
+      APSL-2.0. Written down in relish-xnu-sm8150 `RELISH.md`.
+- [x] `bsd/sweet_hfs`, `bsd/pthread/sweet_libpthread`, `iokit/IOStorageFamily`: Apple open source, APSL headers kept.
+- [x] No GPL code in the kernel: hardware facts only (RELISH.md). GPL in userland is marked: `dbgbus_sm8150.h`
+      (GPL-2.0, with a note for dpaux binaries), metal2vulkan patches (GPL-2.0+ OR LGPL-3.0+).
+- [x] `scripts/*/ios27root`: preference files we wrote (settings), and a list of file paths; no Apple files.
+- [x] No built binaries (the import skips them; `sweetrootmap` was the only one).
+- [x] Menu pictures: plain ones of our own (relish-shim `shim/art`); the old pictures with Apple's and Android's
+      logos are removed from the repo **and its history**. Your own pictures go in `local.conf` (`MENU_ART_*`).
+- [x] Third-party credits and licence files: CREDITS.md; MIT licence files of HakiOS, ios-flame, OOSEX GANG,
+      NativeMetal and BearSSL are next to their code.
+- [ ] Rename `sweet` → `relish` (not a legal item; on testing, later).
+- [ ] Old `xnu/ios27/*.diff`, `xnu/macos27/*.diff` (old repos): confirm each is in the kernel tree.
+
+Not legal advice: this is a good-faith check by the project, not a lawyer's review.

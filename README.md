@@ -49,7 +49,14 @@ phone, no rebuild. Other options: `-console` (verbose macOS), `-ram NNg`, `-name
 This project continues [ios-guacamole](https://github.com/coreycusick/ios-guacamole) and the hotdogg port; their
 NOTES.md files hold the full development log. Credits for the code this builds on are in [CREDITS.md](CREDITS.md).
 
-## Licence
+## Licence and legal
 
 Our own code: MIT ([LICENSE.txt](LICENSE.txt)). Apple's open-source code in the kernel keeps its APSL-2.0 licence;
-other third-party code keeps its own (see CREDITS.md).
+other third-party code keeps its own (see [CREDITS.md](CREDITS.md)).
+
+Project Relish is unofficial and not affiliated with or endorsed by Apple, Google, OnePlus or Qualcomm. iOS, macOS,
+Mac and iPhone are trademarks of Apple Inc.; Android is a trademark of Google LLC. These repositories hold no Apple
+software, firmware or images: you download Apple's software yourself, under your own account and Apple's licence
+terms, and build on your own machine. Never sell a phone running it. Things this project will not do: bypass
+FairPlay or App Store encryption, spoof Apple device identity or attestation, or emulate the Secure Enclave towards
+Apple's servers.
