@@ -16,6 +16,8 @@ firmware or IPSW content.
       logos are removed from the repo **and its history**. Your own pictures go in `local.conf` (`MENU_ART_*`).
 - [x] Third-party credits and licence files: CREDITS.md; MIT licence files of HakiOS, ios-flame, OOSEX GANG,
       NativeMetal and BearSSL are next to their code.
+- [x] `site/` (a copy of hackiosx.dev, ios-sweet's website: not ours to publish) removed; our own site is
+      project-relish/project-relish.github.io.
 - [ ] Rename `sweet` → `relish` (not a legal item; on testing, later).
 - [ ] Old `xnu/ios27/*.diff`, `xnu/macos27/*.diff` (old repos): confirm each is in the kernel tree.
 

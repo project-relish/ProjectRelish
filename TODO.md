@@ -146,9 +146,8 @@ Updated 2026-12-10. Phone notes and this file are the same list; this file wins.
   (mainly the kernel). `build.sh ... -version 28`, default newest
 - Retire old repos: keep as they are; tag `final-before-relish`, add a "moved to Project Relish" notice, archive. New README
   "History" links each old repo, its final tag and commit hash
-- Website: when the repos go public, `site/` moves to a public `project-relish/project-relish.github.io` repo (GitHub
-  Pages, https://project-relish.github.io; Pages needs a public repo on a free org). Update the text first: Relish name and
-  tagline, device table from STATUS.md, links to the new repos, the unofficial / no Apple files / build-it-yourself note
+- Website: https://project-relish.github.io (repo project-relish/project-relish.github.io, plain HTML, written for
+  Relish 2026-12-11). The old `site/` here was a copy of hackiosx.dev (ios-sweet's site, not ours): removed
 - Adding devices: same SoC = manifest + device-tree data + kexts (no kernel changes); new SoC = also SoC support in the kernel
   repo, SoC kexts, GPU support. Device template + PORTING.md (staged bring-up), a maintainer per device, a STATUS column each
 
