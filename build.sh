@@ -280,7 +280,7 @@ pack
 
 step "flash"
 cat <<EOF
-ssh guacmac rebootbl            (macOS root without rebootbl yet: ssh guacmac reboot, hold Volume Down)
+ssh guacmac rebootbl
 fastboot flash $BOOT_SLOT $IMG
 fastboot reboot
 EOF

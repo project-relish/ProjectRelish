@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-11: rebootbl on macOS, public release
+- `rebootbl` works on macOS (PMIC restart reason "bootloader" over /dev/pmem, then /sbin/reboot): `ssh guacmac rebootbl`
+  goes straight to fastboot. Built by relish-userland `macos/build-macos.sh`, installed by `macos27-extras.sh`.
+- The repos are public, with a website (https://project-relish.github.io), CONTRIBUTING.md and a licence audit.
+
 ## 2026-12-11 (testing): iOS + macOS + Android in one boot image; boot Options screen
 - `build.sh -os macOS,iOS,Android`: iOS path (kernel, APFS prelink, device tree, boot-args from the device repo) and
   one image with all the listed OSes. Payloads are compressed (relish-shim RELISHZ1, raw DEFLATE; the shim inflates

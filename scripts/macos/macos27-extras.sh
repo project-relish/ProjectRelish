@@ -14,6 +14,7 @@
 #   research/ios27.2/extras/authorized_keys                    -> /var/root/.ssh/authorized_keys (root, key only)
 #   research/macos27/ssh_host_keys/ (made once here, reused)   -> /etc/ssh/ssh_host_*: the same SSH identity every build
 #   research/ios27.2/extras/fw/gpu                             -> /usr/standalone/firmware/sweet
+#   userland/out/macos/rebootbl                                -> /var/local/bin/rebootbl + /usr/local/bin, /usr/sbin links
 #   com.sweet.diag: wland / address / cfprefsd status on the console every 30 s (bring-up)
 #   macOS's own sshd (com.openssh.sshd) enabled through launchd's override database
 #       (/var/db/com.apple.xpc.launchd/disabled.plist)
@@ -140,6 +141,14 @@ fi
 # lines, the addresses, and cfprefsd's last exit as launchd saw it (it exits -2 in a loop).
 D2="$R/System/Library/LaunchDaemons/com.sweet.diag.plist"
 sudo install -m 0755 "$REPO/userland/macos/sweet-diag.sh" "$L/bin/sweet-diag.sh"
+# 2026-12-11: rebootbl (userland/build-macos.sh): `ssh guacmac rebootbl` reboots into fastboot, as on iOS
+if [ -f "$U/rebootbl" ]; then
+	sudo install -o 0 -g 0 -m 0755 "$U/rebootbl" "$L/bin/rebootbl"
+	sudo install -d -o 0 -g 0 -m 0755 "$R/usr/local/bin"
+	sudo ln -sf /var/local/bin/rebootbl "$R/usr/local/bin/rebootbl"
+	sudo ln -sf /var/local/bin/rebootbl "$R/usr/sbin/rebootbl"     # on ssh's default PATH (/usr/bin:/bin:/usr/sbin:/sbin)
+	echo "rebootbl: installed, linked into /usr/local/bin and /usr/sbin"
+fi
 sudo chown 0:0 "$L/bin/sweet-diag.sh"; sudo chmod 0755 "$L/bin/sweet-diag.sh"
 sudo python3 - "$D2" <<'PYEOF'
 import plistlib, sys

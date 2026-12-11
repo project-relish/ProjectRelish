@@ -2,6 +2,10 @@
 
 Updated 2026-12-10. Phone notes and this file are the same list; this file wins.
 
+## Done (2026-12-11)
+- `rebootbl` on macOS: `ssh guacmac rebootbl` lands in fastboot (installed on the phone; in macos27-extras.sh for new roots)
+- Public: 6 repos + project-relish.github.io (porting page, CONTRIBUTING.md), licences and credits audited
+
 ## Done (2026-12-10)
 - Five-finger trackpad/touchscreen switch, trackpad by default (in vkeychain-sentinel1)
 - Keychain: `security.mac.sandbox.sentinel` sysctl; login keychain created for corey, pop-ups gone
@@ -39,7 +43,6 @@ Updated 2026-12-10. Phone notes and this file are the same list; this file wins.
      no Wi-Fi (`sweetwifid=0`), no dock/DP (`sweetfb_dp=0`), real/fake battery (`sweetbattery=`), CPU count
    - Build GUI later: a front-end over build.sh (device, OSes, options, menu pictures → runs build.sh, shows the
      flash commands); build.sh stays the engine
-   - `rebootbl` on the macOS root (extras), so boot-image steps can start with `ssh guacmac rebootbl`
 3. Move guacamole's files from ios-guacamole into relish-device-guacamole
 4. Merge relish-userland `ios/` + `macos/` on testing
 5. Dock after every reboot (until hot-plug): scp dpaux to /tmp, then `/tmp/dpaux dock nopause notpg`
