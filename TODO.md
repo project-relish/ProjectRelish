@@ -31,8 +31,8 @@ Updated 2026-12-10. Phone notes and this file are the same list; this file wins.
      18.7 MiB): menu + iOS boot OK, but inflate with caches off took ~1 min. multi2: caches on for the inflate
      (`mmu_enable_ranges`): kernel on screen ~3 s. relish4 (build.sh -os macOS,iOS,Android): menu, touch, Options
      and the console fix tested OK 2026-12-11. Options tested: No Metal on macOS and Single user do not boot (macOS
-     needs Metal for WindowServer): No Metal is iOS-only now, Single user removed. Still to check: the other
-     options, Android from the new menu
+     needs Metal for WindowServer): No Metal is iOS-only now, Single user removed. Not tested yet (assumed fine,
+     check when convenient): wland DHCP, no dock, fake battery, 4 CPUs, Android from the new menu
    - Android as a build option: `-os macOS,iOS,Android`; packer adds a marker, the shim shows Android only with it
      (old images keep it); manifest says where that phone's Android lives (hotdogg: recovery_b, chosen at shim build)
    - Menu pictures per OS from `local.conf` (`MENU_ART_IOS/MACOS/ANDROID`, via mkmenuart.py, like android-icon.bin);
@@ -55,7 +55,12 @@ Updated 2026-12-10. Phone notes and this file are the same list; this file wins.
 - Wi-Fi didn't come up once after `ssh guacmac reboot`; fine after another reboot
 - TTS voice extensions crash: libxpc checks the sandbox via Sandbox op 4 (container path). Needs the secinit/container path.
   axassetsd disabled meanwhile
-- kernel_task ~70%: sweet_usb.c `ud_thread` polls every 1 ms, even docked. Add kernel-PC sampling to sweet_profile
+- kernel_task CPU (149% on 4 CPUs, ~1,200 timer interrupts/s per CPU, 2026-12-11 profile): top kernel work is
+  sweet_spmi_read spinning, from the USB-PD loop (sweet_pd.c) running every 1 ms while a charger/dock is attached;
+  then touch I2C (polled every 4 ms without sweettouchirq) and UFS polled I/O. relish7 (tested): PD loop 10 ms when settled
+  or waiting on a non-PD charger: 275 -> 70 passes/s, kernel_task 88% -> 32% idle (8 CPUs, charger attached).
+  Touch IRQ mode is a boot option (untested). Next: wland ~15-30% CPU at idle. Next: UFS completion interrupt,
+  GPU fence waits (50 us naps). sweet_usb.c ud_thread is not it (100 ms unless USB networking, stops when docked).
 - WindowServer ~90% CPU when busy
 - lskdd and prngseedd restart ~9 times a minute
 - Crash loops: mobileactivationd, IOMFB_bics_daemon, locationd, Core-Audio-Driver-Service helper

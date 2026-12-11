@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-11 (testing): less kernel_task CPU
+- USB-PD loop (relish-xnu-sm8150 `sweet_pd.c`): 10 ms between passes when a contract is settled and nothing is
+  pending, 5 ms detach checks (both were 1 ms); fast passes unchanged during negotiation, DP alt mode and for 30 ms
+  after any message. Tunable live: `kern.sweet_pd_idle_ms`, `kern.sweet_pd_detach_ms`; `kern.sweet_pd_passes`.
+  Also while waiting on a charger that does not speak PD (it waited forever at full speed). Tested on hotdogg
+  (relish7, charger attached): 275 -> 70 passes/s, kernel_task 88% -> 32% at idle.
+- Boot option "Touch: idle on its IRQ line" (`sweettouchirq=1`).
+- `scripts/macos/kprof-symbolize.py`: names for the kernel_task interrupt-PC profile (`kern.sweet_profile`).
+
 ## 2026-12-11: rebootbl on macOS, public release
 - `rebootbl` works on macOS (PMIC restart reason "bootloader" over /dev/pmem, then /sbin/reboot): `ssh guacmac rebootbl`
   goes straight to fastboot. Built by relish-userland `macos/build-macos.sh`, installed by `macos27-extras.sh`.
