@@ -21,6 +21,22 @@ Updated 2026-12-10. Phone notes and this file are the same list; this file wins.
    decompresses into RAM (payload header flag; uncompressed payloads still boot). Pack with mkmenuboot (menu shows only
    the OSes in the image + Android). Keep the 46 MiB check. Fallback if it ever doesn't fit: second payload on boot_a
    (96 MiB) via a small UFS read routine, or payload files on userdata via extent map.
+   - **Status 2026-12-11:** relish-shim (uncommitted): `inflate.c` (raw DEFLATE, from Python's zlib: no extra
+     tools), RELISHZ1 payloads (OS tag + RAM window) in `loader.c`, menu by OS tag in `shim.c`,
+     `tools/mkrelishboot.py` packer. hotdogg-boot_b-relish-multi1.img (iOS v33 + macOS sentinel1, 35 MB, ramdisk
+     18.7 MiB): menu + iOS boot OK, but inflate with caches off took ~1 min. multi2: caches on for the inflate
+     (`mmu_enable_ranges`): to test. Then commit, and `build.sh -os macOS,iOS`
+   - Android as a build option: `-os macOS,iOS,Android`; packer adds a marker, the shim shows Android only with it
+     (old images keep it); manifest says where that phone's Android lives (hotdogg: recovery_b, chosen at shim build)
+   - Menu pictures per OS from `local.conf` (`MENU_ART_IOS/MACOS/ANDROID`, via mkmenuart.py, like android-icon.bin);
+     neutral built-in art (name on a colour, no logos) in the public repo; menu titles from the manifest/OS version
+   - **Boot Options screen in the shim menu** (toggles add/swap boot-args for that boot; remembered in the menu
+     memory block, "Reset" restores the image's defaults; per-OS list in an options file; 607-byte check with a
+     message): verbose boot, no Metal (`sweetmtl=0`), safe mode (no extra kexts/daemons), single user (`-s`),
+     no Wi-Fi (`sweetwifid=0`), no dock/DP (`sweetfb_dp=0`), real/fake battery (`sweetbattery=`), CPU count
+   - Build GUI later: a front-end over build.sh (device, OSes, options, menu pictures → runs build.sh, shows the
+     flash commands); build.sh stays the engine
+   - `rebootbl` on the macOS root (extras), so boot-image steps can start with `ssh guacmac rebootbl`
 3. Move guacamole's files from ios-guacamole into relish-device-guacamole
 4. Merge relish-userland `ios/` + `macos/` on testing
 5. Dock after every reboot (until hot-plug): scp dpaux to /tmp, then `/tmp/dpaux dock nopause notpg`
