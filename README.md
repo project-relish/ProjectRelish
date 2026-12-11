@@ -44,6 +44,11 @@ phone, no rebuild. Other options: `-console` (verbose macOS), `-ram NNg`, `-name
 **Not yet:** building the OS roots (`-rootonly` / full build), `-os auto`. Until then the old scripts under
 `scripts/` build the roots.
 
+## Contributing
+
+Porting Relish to another phone, or fixing something: see [CONTRIBUTING.md](CONTRIBUTING.md) and the
+[porting guide](https://project-relish.github.io/porting.html).
+
 ## History
 
 This project continues [ios-guacamole](https://github.com/coreycusick/ios-guacamole) and the hotdogg port; their
