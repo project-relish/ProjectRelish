@@ -32,15 +32,17 @@ Clone all the repos next to each other, copy `local.conf.example` to `local.conf
 the inputs Relish never ships (Apple's KDK, your phone's stock boot image and firmware, ...). Then:
 
 ```
-./build.sh -device hotdogg -os macOS -bootonly            # kernel + boot image
-./build.sh -device hotdogg -os macOS -bootonly -nokernel  # boot-args / device tree / shim changes only
+./build.sh -device hotdogg -os macOS,iOS,Android -bootonly            # kernels + one boot image for all three
+./build.sh -device hotdogg -os macOS -bootonly -nokernel               # boot-args / device tree / shim changes only
 ```
 
-Options: `-console` (verbose boot), `-ram NNg`, `-name vN`. The image goes to `../out` (or `RELISH_OUT`) and the
-flash commands are printed at the end.
+One boot image holds every OS you list, compressed, behind the boot menu (iOS + macOS together is ~35 MB). The menu
+has an **Options** screen (verbose boot, no Metal, single user, ...) from `boot-options.conf`: switch them on the
+phone, no rebuild. Other options: `-console` (verbose macOS), `-ram NNg`, `-name vN`. The image goes to `../out` (or
+`RELISH_OUT`) and the flash commands are printed at the end.
 
-**Wired so far (testing):** macOS boot images. **Not yet:** iOS, building the OS roots (`-rootonly` / full build),
-iOS + macOS in one image, `-os auto`, building the shim. Until then the old scripts under `scripts/` build those.
+**Not yet:** building the OS roots (`-rootonly` / full build), `-os auto`. Until then the old scripts under
+`scripts/` build the roots.
 
 ## History
 

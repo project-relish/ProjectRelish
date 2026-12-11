@@ -1,10 +1,11 @@
 #!/bin/bash
 # Project Relish build.
 #
-#   ./build.sh -device hotdogg -os macOS -bootonly [-nokernel] [-console] [-ram 12g] [-name v1]
+#   ./build.sh -device hotdogg -os macOS,iOS,Android -bootonly [-nokernel] [-console] [-ram 12g] [-name v1]
 #
 #   -device NAME   a manifest in manifests/ (hotdogg, guacamole)
-#   -os LIST       macOS, iOS, or both (macOS,iOS); auto = ask the phone (not yet)
+#   -os LIST       any of macOS, iOS, Android (comma separated): one boot image with a menu entry for each;
+#                  auto = ask the phone (not yet)
 #   -bootonly      kernel(s) + payload(s) + boot image, no OS roots
 #   -rootonly      OS roots only (not yet)
 #   -nokernel      reuse the last kernel built (or KERNEL=/path/kernel.development.sweet): boot-args/ADT/shim changes
@@ -16,9 +17,12 @@
 # The repos are cloned next to each other: ../relish-xnu-sm8150, ../relish-shim, ../relish-device-<device>, ...
 # Builds go to ../build, images to ../out (RELISH_BUILD, RELISH_OUT in local.conf). Writes nothing to the phone.
 #
-# 2026-12-11 (testing): macOS boot images (-bootonly) are wired, the same steps as the old
-# tools/hotdogg-macos-boot.sh. Not yet: iOS, roots, several OSes in one image, -os auto, building the shim.
-# Env for checks: KERNEL=, KERNEL_SYMS= (with -nokernel), RELISH_TIME= (fixed sweettime), EXTRA_ARGS= (boot-args).
+# 2026-12-11 (testing): boot images (-bootonly) for macOS and iOS, alone or together, compressed (RELISHZ1) behind
+# the boot menu, with the image's settings (menu titles, Android on/off, the Options screen's boot options from
+# boot-options.conf). The shim: SHIM_IMAGE from local.conf, or SHIM_BUILD=1 to build it (aarch64-linux-gnu-gcc) with
+# your menu pictures. Not yet: roots, -os auto.
+# Env for checks: KERNEL=, KERNEL_SYMS=, IOS_KERNEL= (with -nokernel), RELISH_TIME= (fixed sweettime),
+# EXTRA_ARGS= / IOS_EXTRA_ARGS= (boot-args).
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; top="$(dirname "$here")"
 die() { echo "build.sh: $*" >&2; exit 1; }
@@ -51,12 +55,20 @@ XNU=$top/$KERNEL_REPO; SHIMR=$top/relish-shim; DEVR=$top/$DEVICE_REPO
 for r in "$XNU" "$SHIMR" "$DEVR"; do [ -d "$r" ] || die "missing repo $r (clone it next to ProjectRelish)"; done
 mkdir -p "$BUILD" "$OUT"
 
-[ "$OSN" != auto ] || die "-os auto: not wired yet; name the OSes (-os macOS)"
-OSES=$(echo "$OSN" | tr ',' ' ')
-for o in $OSES; do case " $OS " in *" $o "*) ;; *) die "$DEV supports: $OS (asked for $o)";; esac; done
+[ "$OSN" != auto ] || die "-os auto: not wired yet; name the OSes (-os macOS,iOS,Android)"
+WANT_IOS=0 WANT_MACOS=0 WANT_ANDROID=0
+for o in $(echo "$OSN" | tr ',' ' '); do
+	case "$(echo "$o" | tr 'A-Z' 'a-z')" in
+	ios) WANT_IOS=1 ;;
+	macos) WANT_MACOS=1 ;;
+	android) WANT_ANDROID=1 ;;
+	*) die "unknown OS $o (macOS, iOS, Android)" ;;
+	esac
+	case " $OS Android " in *" $o "*) ;; *) die "$DEV supports: $OS Android (asked for $o)";; esac
+done
+[ $((WANT_IOS + WANT_MACOS)) -gt 0 ] || die "-os needs macOS and/or iOS (Android alone is the phone's own boot)"
 [ "$ROOTONLY" = 0 ] || die "-rootonly: not wired yet (use the old mkmacos27root-mac.sh / mkios27root-mac.sh)"
 [ "$BOOTONLY" = 1 ] || die "building roots is not wired yet: add -bootonly"
-[ "$OSES" = macOS ] || die "only -os macOS is wired so far (iOS and multi-OS images come next)"
 need() { for v in "$@"; do [ -n "${!v:-}" ] && [ -e "${!v}" ] || die "local.conf: $v is not set or does not exist (${!v:-})"; done; }
 
 # ---------------------------------------------------------------- macOS kernel
@@ -103,8 +115,7 @@ PY
 
 # ---------------------------------------------------------------- macOS payload + boot image
 macos_boot() {
-	need KDK STOCK_BOOT SHIM_IMAGE MACOS_MAP RELISH_RESEARCH RELISH_DTB
-	grep -aq "this boot image was built for $SHIM_BOARD" "$SHIM_IMAGE" || die "$SHIM_IMAGE is not a BOARD=$SHIM_BOARD shim"
+	need KDK MACOS_MAP RELISH_RESEARCH RELISH_DTB
 	local w=$BUILD/$DEV-macos-$VNAME
 	rm -rf "$w"; mkdir -p "$w"
 
@@ -144,20 +155,132 @@ macos_boot() {
 	[ ${#args} -le 607 ] || die "boot-args are ${#args} bytes; maximum is 607"
 	echo "boot-args (${#args} bytes): $args"
 
-	step "payload + boot image"
+	step "macOS payload"
 	python3 "$SHIMR/tools/mkpayload.py" "$pk" "$w/macos.adt" "$w/payload-macos.bin" --cmdline "$args" \
 		--extra-segments "$w/prelink/extra-segments.json"
-	IMG=$OUT/$DEV-boot_b-macos-$VNAME.img
-	python3 "$SHIMR/tools/mkguacboot.py" "$STOCK_BOOT" "$SHIM_IMAGE" "$IMG" --ramdisk "$w/payload-macos.bin"
+	PAYLOADS="$PAYLOADS macos=$w/payload-macos.bin"
+}
+
+# ---------------------------------------------------------------- iOS kernel
+ios_kernel() {
+	local obj=$BUILD/obj-ios27
+	if [ "$NOKERNEL" = 1 ]; then
+		IK=${IOS_KERNEL:-$obj/DEVELOPMENT_ARM64_SWEET/mach.development.sweet}
+		[ -f "$IK" ] || die "-nokernel: no iOS kernel at $IK (build one first, or IOS_KERNEL=...)"
+		step "iOS kernel: reusing $IK"
+	else
+		need KERNEL_SDK_BOOTSTRAP
+		step "iOS kernel ($KERNEL_REPO, build log $BUILD/xnu-ios27-build.log)"
+		(cd "$XNU" && make -j8 MAKEJOBS=-j8 \
+			SDKROOT="$(xcrun --sdk iphoneos --show-sdk-path)" KERNEL_SDKROOT="$KERNEL_SDK_BOOTSTRAP" \
+			OBJROOT="$obj" SYMROOT="$obj" KERNEL_CONFIGS=DEVELOPMENT ARCH_CONFIGS=ARM64 MACHINE_CONFIGS=SWEET \
+			BUILD_WERROR=0 BUILD_LTO=0 BUILD_DSYM=0 DO_CTFMERGE=0 MEMORY_SIZE=34359738368 \
+			SYSCTL_HW_PHYSICALCPU=8 SYSCTL_HW_LOGICALCPU=8 RC_DARWIN_KERNEL_VERSION=25.5.0) \
+			2>&1 | tee "$BUILD/xnu-ios27-build.log"
+		IK=$obj/DEVELOPMENT_ARM64_SWEET/mach.development.sweet
+		[ -f "$IK" ] || die "no iOS kernel: see $BUILD/xnu-ios27-build.log"
+	fi
+	shasum -a 256 "$IK"
+}
+
+# ---------------------------------------------------------------- iOS payload (APFS root file on userdata)
+ios_boot() {
+	need IOS_MAP IOS_APFS_RESEARCH RELISH_RESEARCH RELISH_DTB
+	local w=$BUILD/$DEV-ios-$VNAME
+	rm -rf "$w"; mkdir -p "$w"
+	step "iOS: APFS + corecrypto prelink (from iOS 27.2's own kernelcache, $IOS_APFS_RESEARCH)"
+	python3 "$here/scripts/ios/apfs-prelink.py" --kernel "$IK" --symbols "$IK" \
+		--kernelcache "$IOS_APFS_RESEARCH/24B119__iPhone15,2/kernelcache.release.iPhone15,2" \
+		--research "$IOS_APFS_RESEARCH" --outdir "$w/prelink" --lower-script "$SHIMR/tools/pac/lower-macho.py"
+	local pk=$w/prelink/mach.development.sweet.apfstest
+	[ -f "$pk" ] || die "the iOS prelink made no kernel in $w/prelink"
+
+	step "iOS device tree"
+	local ramflag=; [ -z "$RAM" ] || ramflag="--ram $RAM"
+	# shellcheck disable=SC2086
+	RELISH_RESEARCH=$RELISH_RESEARCH RELISH_DTB=$RELISH_DTB \
+		python3 "$SHIMR/tools/mkadt.py" "$w/ios.adt" $IOS_ADT_FLAGS $ramflag --rootfile-map "$IOS_MAP"
+
+	step "iOS boot-args"
+	local args
+	args=$(sed 's/#.*//' "$DEVR/$IOS_BOOTARGS" | tr -s ' \n\t' ' ' | sed 's/^ //; s/ $//')
+	args=${args//@TIME@/${RELISH_TIME:-$(date +%s)}}
+	[ -z "${IOS_EXTRA_ARGS:-}" ] || args="$args $IOS_EXTRA_ARGS"
+	[ ${#args} -le 607 ] || die "iOS boot-args are ${#args} bytes; maximum is 607"
+	echo "boot-args (${#args} bytes): $args"
+
+	step "iOS payload"
+	python3 "$SHIMR/tools/mkpayload.py" "$pk" "$w/ios.adt" "$w/payload-ios.bin" --cmdline "$args" \
+		--extra-segments "$w/prelink/extra-segments.json"
+	PAYLOADS="ios=$w/payload-ios.bin $PAYLOADS"     # iOS first, like the menu
+}
+
+# ---------------------------------------------------------------- shim (prebuilt, or built with your pictures)
+shim_image() {
+	if [ "${SHIM_BUILD:-0}" != 1 ]; then
+		need SHIM_IMAGE
+		SHIM=$SHIM_IMAGE
+		return
+	fi
+	command -v aarch64-linux-gnu-gcc >/dev/null || die "SHIM_BUILD=1 needs aarch64-linux-gnu-gcc (or set SHIM_IMAGE)"
+	step "shim (BOARD=$SHIM_BOARD)"
+	local sb=$BUILD/shim-$DEV
+	rm -rf "$sb"; mkdir -p "$sb/tools"; cp -R "$SHIMR/shim" "$sb/"; cp "$SHIMR/tools/"*.py "$sb/tools/"
+	mkdir -p "$sb/shim/out"
+	# menu pictures from local.conf: a .bin (already converted) or a picture file (tools/mkmenuart.py, needs Pillow)
+	local kv
+	for kv in "ios:${MENU_ART_IOS:-}" "macos:${MENU_ART_MACOS:-}" "android:${MENU_ART_ANDROID:-}"; do
+		local name=${kv%%:*} src=${kv#*:}
+		[ -n "$src" ] || continue
+		[ -f "$src" ] || die "local.conf: MENU_ART for $name: no $src"
+		case "$src" in
+		*.bin) cp "$src" "$sb/shim/out/$name-icon.bin" ;;
+		*) python3 -c "import sys; sys.path.insert(0, '$sb/tools'); import importlib; m = importlib.import_module('mkmenuart'); m.convert('$src', '$sb/shim/out/$name-icon.bin')" ;;
+		esac
+	done
+	[ -z "${BOOT_PICTURE:-}" ] || cp "$BOOT_PICTURE" "$sb/shim/out/bootpic.bin"
+	(cd "$sb/shim" && BOARD=$SHIM_BOARD bash build.sh) 2>&1 | tail -3
+	SHIM=$sb/shim/out/Image
+}
+
+# ---------------------------------------------------------------- pack
+pack() {
+	shim_image
+	grep -aq "this boot image was built for $SHIM_BOARD" "$SHIM" || die "$SHIM is not a BOARD=$SHIM_BOARD shim"
+	local cfg=$BUILD/$DEV-settings-$VNAME.txt tag=
+	{
+		echo "android=$WANT_ANDROID"
+		[ -z "${TITLE_IOS:-}" ] || echo "title.ios=$TITLE_IOS"
+		[ -z "${DETAIL_IOS:-}" ] || echo "detail.ios=$DETAIL_IOS"
+		[ -z "${TITLE_MACOS:-}" ] || echo "title.macos=$TITLE_MACOS"
+		[ -z "${DETAIL_MACOS:-}" ] || echo "detail.macos=$DETAIL_MACOS"
+		grep -v '^[[:space:]]*#' "$here/boot-options.conf" | grep -v '^[[:space:]]*$' || true
+	} > "$cfg"
+	[ "$WANT_IOS" = 0 ] || tag=${tag}ios-
+	[ "$WANT_MACOS" = 0 ] || tag=${tag}macos-
+	[ "$WANT_ANDROID" = 0 ] || tag=${tag}android-
+	IMG=$OUT/$DEV-boot_b-$tag$VNAME.img
+	local args=() p
+	for p in $PAYLOADS; do args+=(--payload "$p"); done
+	step "boot image (compressed payloads + settings)"
+	if grep -aq RELISHZ1 "$SHIM" && grep -aq RELISHC1 "$SHIM"; then
+		python3 "$SHIMR/tools/mkrelishboot.py" "$STOCK_BOOT" "$SHIM" "$IMG" "${args[@]}" --config "$cfg"
+	else
+		echo "note: $SHIM predates compressed payloads and settings: packing them plain, no Options screen"
+		python3 "$SHIMR/tools/mkrelishboot.py" "$STOCK_BOOT" "$SHIM" "$IMG" "${args[@]}" --no-compress
+	fi
 	ls -l "$IMG"; shasum -a 256 "$IMG"
 }
 
-macos_kernel
-macos_boot
+need STOCK_BOOT
+PAYLOADS=
+if [ "$WANT_MACOS" = 1 ]; then macos_kernel; macos_boot; fi
+if [ "$WANT_IOS" = 1 ]; then ios_kernel; ios_boot; fi
+pack
 
 step "flash"
 cat <<EOF
-ssh guacmac rebootbl
+ssh guacmac rebootbl            (macOS root without rebootbl yet: ssh guacmac reboot, hold Volume Down)
 fastboot flash $BOOT_SLOT $IMG
 fastboot reboot
 EOF

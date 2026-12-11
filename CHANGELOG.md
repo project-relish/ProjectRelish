@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-12-11 (testing): iOS + macOS + Android in one boot image; boot Options screen
+- `build.sh -os macOS,iOS,Android`: iOS path (kernel, APFS prelink, device tree, boot-args from the device repo) and
+  one image with all the listed OSes. Payloads are compressed (relish-shim RELISHZ1, raw DEFLATE; the shim inflates
+  with caches on: kernel on screen ~3 s after the menu). iOS 27.2 + macOS 27.2: 35 MB image, 18.7 MiB ramdisk.
+- Boot menu: OS entries from what the image holds; Android only with `-os ...,Android`; titles from the manifest; an
+  **Options** screen (boot-options.conf: verbose, text over the GUI, no Metal, single user, wland DHCP, no dock,
+  fake battery, 4 CPUs), remembered between boots, applied to the chosen OS's boot-args (607-byte check).
+- Kernel: the video console stops at the first GUI frame on iOS too (verbose text no longer paints over the UI);
+  `sweetconsole_gui=1` keeps the old behaviour.
+- iOS boots verbose by default.
+- Shim: touch stays on across the menu screens (it could only start once, so it died after Options).
+- Tested on hotdogg (relish4): menu with iOS 27.2 / macOS 27.2 / Android, touch on every screen, Options,
+  verbose iOS text stopping at the GUI.
+
 ## 2026-12-11 (testing): build.sh builds macOS boot images
 - `./build.sh -device hotdogg -os macOS -bootonly [-nokernel] [-console] [-ram] [-name]`: the old
   tools/hotdogg-macos-boot.sh steps on the new layout; inputs from `local.conf` (git-ignored, see local.conf.example).

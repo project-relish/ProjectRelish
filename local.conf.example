@@ -13,8 +13,18 @@ SHIM_IMAGE=/path/to/shim/out/Image
 # Apple device trees (research/ios26/d73ap.adt) and the phone's firmware (research/gpu/fw-hotdogg, dtb/hotdogg/...)
 RELISH_RESEARCH=/path/to/research
 RELISH_DTB=/path/to/dtb
-# The macOS root file's extent map, pulled from the phone (/data/apple/macos.img.map)
+# The root files' extent maps, pulled from the phone (/data/apple/macos.img.map, /data/apple/apple.img.map)
 MACOS_MAP=/path/to/macos.img.map
+IOS_MAP=/path/to/apple.img.map
+# iOS: the APFS/corecrypto prelink's inputs from iOS 27.2's own kernelcache (24B119__iPhone15,2/..., bindings .tsv)
+IOS_APFS_RESEARCH=/path/to/research/ios27.2/apfs-prelink
+# Shim: SHIM_BUILD=1 builds it here (aarch64-linux-gnu-gcc) with your menu pictures (.bin from tools/mkmenuart.py, or
+# a picture file if Pillow is installed) and boot picture; otherwise SHIM_IMAGE is used as it is
+#SHIM_BUILD=1
+#MENU_ART_IOS=/path/to/ios.png
+#MENU_ART_MACOS=/path/to/macos.png
+#MENU_ART_ANDROID=/path/to/android-icon.bin
+#BOOT_PICTURE=/path/to/bootpic.bin
 # Optional: where builds and images go (default ../build and ../out next to the repos)
 #RELISH_BUILD=
 #RELISH_OUT=
