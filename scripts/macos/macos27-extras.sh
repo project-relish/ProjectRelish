@@ -20,6 +20,7 @@
 #       (/var/db/com.apple.xpc.launchd/disabled.plist)
 #   com.apple.clocksyncd disabled there (it blocks WindowServer: NOTES.md)
 #   com.apple.bluetoothd disabled there (it blocks the Language Chooser: NOTES.md)
+#   com.apple.mobileactivationd, com.apple.apsd disabled there (crash loops, 2026-12-11)
 #   work/UniXNU/build/adreno-metal-plugin-macos27/NativeAdrenoMetal.bundle (METAL_BUNDLE) -> /System/Library/Extensions,
 #       + NativeAdrenoMetal.publish
 set -euo pipefail
@@ -141,6 +142,14 @@ fi
 # lines, the addresses, and cfprefsd's last exit as launchd saw it (it exits -2 in a loop).
 D2="$R/System/Library/LaunchDaemons/com.sweet.diag.plist"
 sudo install -m 0755 "$REPO/userland/macos/sweet-diag.sh" "$L/bin/sweet-diag.sh"
+# 2026-12-11: dpaux + relish-dockd (userland/macos/dock): dock and undock by themselves when a monitor comes and goes
+if [ -f "$U/dpaux" ]; then
+	sudo install -o 0 -g 0 -m 0755 "$U/dpaux" "$L/bin/dpaux"
+	sudo install -o 0 -g 0 -m 0755 "$REPO/userland/macos/dock/relish-dockd.sh" "$L/bin/relish-dockd.sh"
+	sudo install -o 0 -g 0 -m 0644 "$REPO/userland/macos/dock/com.relish.dockd.plist" "$R/Library/LaunchDaemons/com.relish.dockd.plist"
+	sudo install -d -o 0 -g 0 -m 0755 "$L/dp"
+	echo "relish-dockd: installed (auto dock/undock)"
+fi
 # 2026-12-11: rebootbl (userland/build-macos.sh): `ssh guacmac rebootbl` reboots into fastboot, as on iOS
 if [ -f "$U/rebootbl" ]; then
 	sudo install -o 0 -g 0 -m 0755 "$U/rebootbl" "$L/bin/rebootbl"
@@ -195,6 +204,11 @@ d['com.apple.clocksyncd'] = True
 # Assistant) waits forever in +[IOBluetoothHostController defaultController] before showing a window (black screen).
 # With it off the lookups fail at once and the Language Chooser draws.
 d['com.apple.bluetoothd'] = True
+# 2026-12-11: crash loops measured on hotdogg (26 restarts / 10 min each). mobileactivationd looks for Apple's PMU
+# (IOPMUPrimary), finds none and exits; activation needs a real Apple device, out of scope. apsd (push) aborts creating
+# /Library/Keychains/apsd.keychain (EINVAL); push needs an Apple account; revisit before an App Store sign-in test.
+d['com.apple.mobileactivationd'] = True
+d['com.apple.apsd'] = True
 # AppSSODaemon aborts in PODaemonCoreProcess initForBaseSystem when its base-system string is NULL on this root.
 d['com.apple.AppSSODaemon'] = True
 # fskitd (FSKit) never answers storagekitd's question for the extension filesystems once Disk Arbitration knows the

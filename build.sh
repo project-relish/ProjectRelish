@@ -1,7 +1,7 @@
 #!/bin/bash
 # Project Relish build.
 #
-#   ./build.sh -device hotdogg -os macOS,iOS,Android -bootonly [-nokernel] [-console] [-ram 12g] [-name v1]
+#   ./build.sh -device hotdogg -os macOS,iOS,Android -bootonly [-nokernel] [-console] [-ram 12g] [-gpuum] [-name v1]
 #
 #   -device NAME   a manifest in manifests/ (hotdogg, guacamole)
 #   -os LIST       any of macOS, iOS, Android (comma separated): one boot image with a menu entry for each;
@@ -11,6 +11,8 @@
 #   -nokernel      reuse the last kernel built (or KERNEL=/path/kernel.development.sweet): boot-args/ADT/shim changes
 #   -console       verbose boot with the kernel console on screen (-v keepsyms=1 sweetquiet=0)
 #   -ram NNg       RAM size passed to the device tree (default: the tree's own default)
+#   -gpuum         unified GPU memory test: the GPU pool's high range goes to XNU (10 GiB on 12 GB) and GPU buffers
+#                  come from system RAM (device tree, as sweetgpuum=2 would); the pool keeps only its low ranges
 #   -name vN       image version name (default: date-time)
 #
 # Your own inputs (Apple KDK, stock boot image, phone firmware...) are set in local.conf (see local.conf.example).
@@ -27,9 +29,9 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; top="$(dirname "$here")"
 die() { echo "build.sh: $*" >&2; exit 1; }
 step() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
-usage() { sed -n '4,14p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+usage() { sed -n '4,16p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
 
-DEV= OSN= RAM= VNAME= BOOTONLY=0 ROOTONLY=0 NOKERNEL=0 CONSOLE=0
+DEV= OSN= RAM= VNAME= BOOTONLY=0 ROOTONLY=0 NOKERNEL=0 CONSOLE=0 GPUUM=0
 while [ $# -gt 0 ]; do
 	case "$1" in
 	-device) DEV=${2:?}; shift 2 ;;
@@ -40,6 +42,7 @@ while [ $# -gt 0 ]; do
 	-rootonly) ROOTONLY=1; shift ;;
 	-nokernel) NOKERNEL=1; shift ;;
 	-console) CONSOLE=1; shift ;;
+	-gpuum) GPUUM=1; shift ;;
 	*) usage ;;
 	esac
 done
@@ -134,9 +137,10 @@ macos_boot() {
 
 	step "device tree"
 	local ramflag=; [ -z "$RAM" ] || ramflag="--ram $RAM"
+	local umflag=; [ "$GPUUM" = 0 ] || umflag=--gpuum
 	# shellcheck disable=SC2086
 	RELISH_RESEARCH=$RELISH_RESEARCH RELISH_DTB=$RELISH_DTB \
-		python3 "$SHIMR/tools/mkadt.py" "$w/macos.adt" $MACOS_ADT_FLAGS $ramflag --rootfile-map "$MACOS_MAP"
+		python3 "$SHIMR/tools/mkadt.py" "$w/macos.adt" $MACOS_ADT_FLAGS $ramflag $umflag --rootfile-map "$MACOS_MAP"
 	python3 "$SHIMR/tools/adt-set-socname.py" "$w/macos.adt" "$SOC_NAME"
 
 	step "boot-args"
@@ -197,9 +201,10 @@ ios_boot() {
 
 	step "iOS device tree"
 	local ramflag=; [ -z "$RAM" ] || ramflag="--ram $RAM"
+	local umflag=; [ "$GPUUM" = 0 ] || umflag=--gpuum
 	# shellcheck disable=SC2086
 	RELISH_RESEARCH=$RELISH_RESEARCH RELISH_DTB=$RELISH_DTB \
-		python3 "$SHIMR/tools/mkadt.py" "$w/ios.adt" $IOS_ADT_FLAGS $ramflag --rootfile-map "$IOS_MAP"
+		python3 "$SHIMR/tools/mkadt.py" "$w/ios.adt" $IOS_ADT_FLAGS $ramflag $umflag --rootfile-map "$IOS_MAP"
 
 	step "iOS boot-args"
 	local args

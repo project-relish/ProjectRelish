@@ -37,12 +37,24 @@ the inputs Relish never ships (Apple's KDK, your phone's stock boot image and fi
 ```
 
 One boot image holds every OS you list, compressed, behind the boot menu (iOS + macOS together is ~35 MB). The menu
-has an **Options** screen (verbose boot, no Metal, single user, ...) from `boot-options.conf`: switch them on the
-phone, no rebuild. Other options: `-console` (verbose macOS), `-ram NNg`, `-name vN`. The image goes to `../out` (or
+has an **Options** screen (verbose boot, no Metal, no dock, 4 CPUs, ...) from `boot-options.conf`: switch them on the
+phone, no rebuild. Other options: `-console` (verbose macOS), `-ram NNg`, `-gpuum` (test: GPU memory from system RAM, 10 GiB for
+macOS on 12 GB phones), `-name vN`. The image goes to `../out` (or
 `RELISH_OUT`) and the flash commands are printed at the end.
 
 **Not yet:** building the OS roots (`-rootonly` / full build), `-os auto`. Until then the old scripts under
 `scripts/` build the roots.
+
+**External display (macOS):** `sh ../relish-userland/macos/dock/install-dockd.sh <host>` builds `dpaux` and installs
+`relish-dockd`, which docks and undocks by itself and writes the monitor's modes to `/var/local/dp/modes.txt`
+(see docs/gpu-memory-and-display.md). Since relish20 the monitor's own preferred mode and refresh are driven and the
+modes show in System Settings > Displays (built, not yet tested on a monitor).
+
+**Display refresh and speed checks (on the phone, no rebuild):** `sysctl kern.sweet_fb_refresh` says whether the
+display timer is locked to the panel (hotdogg: ~89.6 Hz) and why not; `sysctl kern.sweet_fb_relock=1` measures again,
+or `=11148` sets the period in microseconds (respring after). With audio off (`sweetaudio=0`) iOS keeps the counter's
+own 19.2 MHz timebase so clock reads don't trap into the kernel (`sweettb24=1` forces the old 24 MHz).
+`kern.sweet_gpu_spin_us` sets how long a GPU fence wait spins before sleeping (0 recommended on iOS).
 
 ## Contributing
 

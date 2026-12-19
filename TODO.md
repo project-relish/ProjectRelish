@@ -12,6 +12,44 @@ Updated 2026-12-10. Phone notes and this file are the same list; this file wins.
 - Phone panel blanks while docked
 - project-relish org + 6 private repos (main + testing), first snapshot pushed; kernel tree in git for the first time
 
+## Pending tests and ideas (notes from 2026-12-13..15; nothing here built or run yet)
+- **relish20 (display modes), built and flashed by nobody yet.** Kernel (SweetFramebuffer.cpp) + dpaux + relish-dockd +
+  boot-args `sweetfb_rot=0 sweetfb_div=1`. Undocked: panel native 1440x3120 1:1 (pick "looks like 720x1560" in
+  Displays); docked: monitor's preferred resolution at its highest drivable refresh, monitor modes in Displays,
+  live dock/undock, `dpaux retime` on a mode change. Also carries the DP present thread (relish19, the ~20 fps fix),
+  the USB mouse/keyboard CPU boost and the scroll wheel (`kern.sweet_scroll_lines`/`_accel`). Steps and checks:
+  relish-userland/macos/usb/DP-HANDOFF.md "Display modes". Unknown until tested: whether WindowServer re-reads the
+  mode list on the hotplug notification (`kern.sweet_fb_hotplug="A0 A1"` to try other values live).
+- **Clock traps (sweet_tb24).** The kernel presents 24 MHz over the 19.2 MHz counter, so every userland
+  `mach_absolute_time()` traps into the kernel (fast path `kern.sweet_fast_abstime`, still an exception per call; top
+  self function in a WindowServer profile). It exists for CoreAudio (audio ran 25 % slow at 19.2 MHz), but audio is
+  off in the hotdogg macOS boot-args (`sweetaudio=0`). Plan: boot-arg `sweettb24=0` (userland reads the counter
+  directly, no trap; macOS uses mach_timebase_info); when audio returns, scale the audio driver's timestamps instead.
+  Fallback if something hardcodes 24 MHz: patch mach_absolute_time in the shared cache to scale in userland. Could
+  ride along with relish20 (boot-args only, no kernel code).
+  2026-12-19: done for iOS in relish22 (off by default when sweetaudio=0); macOS still to test.
+- **Sound and a fast clock together (iOS).** Turning audio back on (`sweetaudio=1`) brings back the 24 MHz timebase
+  and its clock traps (31% of backboardd). Options: a much cheaper trap path for clock reads, or fixing the 24 MHz
+  assumption on the audio side. Until then audio-on costs UI speed.
+- **iOS Control Center is GPU-bound** (2026-12-19): ~10 ms GPU median, 18 ms p95 at the top clock (675 MHz), 64 render
+  passes a frame; sysmem doubled it (bandwidth-bound: GMEM stays). Next: GPU timestamps per pass to find the costly
+  passes. Also: make `kern.sweet_gpu_spin_us` default 0 in the next kernel (tested live: fence wait 9.9% -> 2.8%).
+- **Safari takes ~10 s to open.** Not the display path (that costs ms per frame). Suspects, in order: UFS read speed
+  (unmeasured; UFS 3.0 should do 1000+ MB/s), the clock traps above, launch work landing on the saturated A55s
+  (`kern.sweet_sched_qos`), first-launch shader compiles (WebKit.GPU 100-500 ms commits; cached from the second launch
+  on). First test: cold read of the largest dyld cache file after `purge` (MB/s), plus a relish frametimes log while
+  Safari opens.
+- **Desktop smoothness (macOS docked).** WindowServer ~20 fps while dragging: the kernel display path (frames wait for
+  the timer / SwapWait; fixed by the present thread in relish19/20), not relish (~10 % of WindowServer CPU; GPU ~5 ms
+  a frame with sysmem). The CPU governor boosts only on touch: fixed by the USB input boost (relish18+).
+- **SweetACM at boot breaks Wi-Fi** (see the macOS section below): mode 2 only live after Wi-Fi is up.
+- **Native GPU driver, how far (opinion, 2026-12-15).** Worth it: AIR -> NIR directly (drops AIR -> SPIR-V and
+  SPIR-V -> NIR: faster compiles, fewer Metal-vs-Vulkan semantic bugs; metal2vulkan's AIR reader may be reusable).
+  Worth it in part: a Turnip-style direct command path for render encoders (pre-baked pipeline state, bindless
+  descriptors for argument buffers, encode as recorded), gallium kept for blits/rare paths. Not worth it: a full
+  Apple-identical native encoder, replacing ir3 (already the native compiler), exact emulation of features Adreno
+  lacks. Pays off in app launch, rendering bugs and games, not desktop smoothness; after the display work settles.
+
 ## Next up
 1. **build.sh on `testing`**: drive the real build from the new repo layout (sibling clones, no `$H`/`$WT`/`ios-sweet-latest`
    paths). Done when `-bootonly` rebuilds vkeychain-sentinel1 with the same result.
@@ -50,6 +88,7 @@ Updated 2026-12-10. Phone notes and this file are the same list; this file wins.
 ## Bugs
 - WindowServer abort in NativeAdrenoMetal (`nmb_texture_new`), triggered by the App Store. Likely GPU pool or address-space
   limit (see unified memory). Driver must fail gracefully, not abort()
+  (2026-12-11: the driver already returns nil; WindowServer aborts on it. Test `sweetgpuum=1`, docs/gpu-memory-and-display.md)
 - After WindowServer dies: only a cursor until reboot (stale IOMobileFramebufferUserClient)
 - WindowServer vsync delivery can stall ("vsyncs sent 0"; the boot stuck on the Apple logo)
 - Wi-Fi didn't come up once after `ssh guacmac reboot`; fine after another reboot
@@ -63,7 +102,16 @@ Updated 2026-12-10. Phone notes and this file are the same list; this file wins.
   GPU fence waits (50 us naps). sweet_usb.c ud_thread is not it (100 ms unless USB networking, stops when docked).
 - WindowServer ~90% CPU when busy
 - lskdd and prngseedd restart ~9 times a minute
-- Crash loops: mobileactivationd, IOMFB_bics_daemon, locationd, Core-Audio-Driver-Service helper
+- macOS SweetACM from boot (`kern.sweet_passcode` mode 2 before wland, relish17, 2026-12-14): Wi-Fi never came up;
+  wland's RPMh cx.lvl vote timed out (ETIMEDOUT, TCS quarantined). Set live after Wi-Fi is up it is fine. Find what
+  the keystore/ACM path at boot changes before wland's vote, then make mode 2 the macOS default again.
+- Crash loops: mobileactivationd and apsd disabled 2026-12-11 (each restarted ~26 times / 10 min; also in
+  macos27-extras.sh). mobileactivationd: no IOPMUPrimary, exits by design. apsd: aborts creating
+  /Library/Keychains/apsd.keychain (CSSMERR_DL_DATASTORE_DOESNOT_EXIST, then UNIX error 22): trace the EINVAL before the
+  App Store sign-in test. 2026-12-13 (parked): apsd's first run finds no apsd.keychain (SecKeychainUnlock -25294,
+  errSecNoSuchKeychain), calls SecKeychainDelete on it and is gone ~10 s later; same as the `security delete-keychain`
+  on a missing keychain abort below. No new crash report since Dec 10. Not the credential manager (mode 2 changed nothing). securityd: occasional SIGBUS (2 at 22:15), no frames in the report. Still to check:
+  IOMFB_bics_daemon, locationd, Core-Audio-Driver-Service helper
 - Bluetooth audio plugin parked in /var/local/disabled-audio-plugins (Bluetooth daemon missing; it loops on
   `com.apple.BTAudioHALPlugin.xpc`, ~50 % coreaudiod + ~70 % launchd). Put back when Bluetooth works or make it back off
 - Disabled for now: campo (Siri AI), axassetsd, siriactionsd, xprotectd, endpointsecurityd, Kerberos digest-service,
@@ -95,8 +143,10 @@ Updated 2026-12-10. Phone notes and this file are the same list; this file wins.
 - Local SEP features in software (keychain/Local Items, data-protection keys, LocalAuthentication): extend SweetKeyStore
 
 ## GPU and memory (shared iOS/macOS)
-- Unified memory, replacing the sweet_gpu.c pool:
-  - First check: real GPU page tables, or one flat pool mapping? (flat = harder; Snapintosh SMMU mapper)
+- Unified memory, replacing the sweet_gpu.c pool (docs/gpu-memory-and-display.md):
+  - Checked 2026-12-11: real GPU page tables (4 KiB), BoMap maps any descriptor. Step 1 written: BoAlloc falls back to
+    XNU pages (`sweetgpuum=1`, default off). Steps 2+3 tested 2026-12-11 (`build.sh -gpuum`, 10 GiB): runs, but black
+    wallpaper; parked, back on 8 GiB (docs/gpu-memory-and-display.md)
   - Gains: ~11 GB usable, no pool size limit, fewer iOS app kills
   - Keep the per-process caps (256 MiB default, `sweetgpucap=`); add a global ceiling; count GPU memory in app footprints
   - Leave firmware memory alone (maybe reclaim unused subsystems later, ~100–300 MB)
