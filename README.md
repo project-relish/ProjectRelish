@@ -52,9 +52,10 @@ modes show in System Settings > Displays (built, not yet tested on a monitor).
 
 **Display refresh and speed checks (on the phone, no rebuild):** `sysctl kern.sweet_fb_refresh` says whether the
 display timer is locked to the panel (hotdogg: ~89.6 Hz) and why not; `sysctl kern.sweet_fb_relock=1` measures again,
-or `=11148` sets the period in microseconds (respring after). With audio off (`sweetaudio=0`) iOS keeps the counter's
-own 19.2 MHz timebase so clock reads don't trap into the kernel (`sweettb24=1` forces the old 24 MHz).
-`kern.sweet_gpu_spin_us` sets how long a GPU fence wait spins before sleeping (0 recommended on iOS).
+or `=11148` sets the period in microseconds (respring after). Without the kernel's IOAudio2 stand-in (`sweetaudio=0`)
+iOS keeps the counter's own 19.2 MHz timebase so clock reads don't trap into the kernel (the HakiosAudio HAL plug-in is
+fine with either; `sweettb24=1` forces the old 24 MHz). `kern.sweet_gpu_spin_us` sets how long a GPU fence wait spins
+before sleeping (default 0).
 
 ## Contributing
 

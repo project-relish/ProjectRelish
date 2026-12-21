@@ -28,9 +28,14 @@ Updated 2026-12-10. Phone notes and this file are the same list; this file wins.
   Fallback if something hardcodes 24 MHz: patch mach_absolute_time in the shared cache to scale in userland. Could
   ride along with relish20 (boot-args only, no kernel code).
   2026-12-19: done for iOS in relish22 (off by default when sweetaudio=0); macOS still to test.
-- **Sound and a fast clock together (iOS).** Turning audio back on (`sweetaudio=1`) brings back the 24 MHz timebase
-  and its clock traps (31% of backboardd). Options: a much cheaper trap path for clock reads, or fixing the 24 MHz
-  assumption on the audio side. Until then audio-on costs UI speed.
+- **Sound and a fast clock together (iOS): mostly a non-issue** (2026-12-19). The 24 MHz timebase was for the
+  kernel's IOAudio2 stand-in (SweetAudio, `sweetaudio=1`), whose clock CoreAudio's IOAudio2 path read as 24 MHz. iOS
+  audio goes through the HakiosAudio HAL plug-in (relish-userland/ios/audio), which paces itself by
+  mach_timebase_info, as ios-redfin's RedwoodAudio does at 19.2 MHz (iOS 16, speaker and mics working). So with
+  `sweetaudio=0` (hotdogg) the plug-in keeps sound and the fast clock together. To check on hotdogg: the plug-in
+  loaded, a tone at the right pitch/length. Known 19.2 MHz trap from redfin: CMCapture's capture-audio gap check
+  overflows (mediaserverd grows 1.5 GB/s with Live Photo); their fix sets the node's _silenceFramesFillingDisabled
+  (phone/audio/inject_media.c there) -- needed once the camera works.
 - **iOS Control Center is GPU-bound** (2026-12-19): ~10 ms GPU median, 18 ms p95 at the top clock (675 MHz), 64 render
   passes a frame; sysmem doubled it (bandwidth-bound: GMEM stays). Next: GPU timestamps per pass to find the costly
   passes. Also: make `kern.sweet_gpu_spin_us` default 0 in the next kernel (tested live: fence wait 9.9% -> 2.8%).
@@ -49,6 +54,32 @@ Updated 2026-12-10. Phone notes and this file are the same list; this file wins.
   descriptors for argument buffers, encode as recorded), gallium kept for blits/rare paths. Not worth it: a full
   Apple-identical native encoder, replacing ir3 (already the native compiler), exact emulation of features Adreno
   lacks. Pays off in app launch, rendering bugs and games, not desktop smoothness; after the display work settles.
+
+## Display, storage and video plan (decided 2026-12-21; GPU speed work paused)
+Order: UFS first (testing), then the rest below. Reasoning is in the 2026-12-21 notes.
+1. **UFS** (relish-xnu-sm8150 `bsd/dev/sweet_ufs.c`, `iokit/Kernel/arm/SweetAPFSTest.cpp`): fast path built 2026-12-21
+   (zero-copy PRDT from the request's pages, 15 commands in flight on the even slots 2..30, completion thread woken by
+   INTID 297, link readout). relish23 test: reads 286 -> 445 MB/s, CPU 0.76 -> 0.15 s per 308 MB, 0 errors;
+   link HS-G3 rate B x1 lane. relish24: writes default on, completion thread split from the slot thread, bounce for
+   unaligned requests, reasons, two-lane switch by sysctl (relish25: kern.sweet_ufs_lanes=2; relish24 showed both sides connect 2 lanes, device max gear 3, "not taken" 0). Next after the test: writes on by default; the UFS gear/rate change if the readout shows
+   the bootloader left the link below HS-G3 rate B x2 lanes (careful: a failed power-mode change means no root); the
+   BSD strategy path (HFS roots, raw devices) on the same engine; IOBlockStorageDevice max transfer properties.
+2. **Landscape apps: rotated drawing** (frontend + metal2vulkan, no kernel): a pass whose colour attachment is a rotated
+   drawable shadow draws straight into the portrait surface (vertex position x/y swapped with a sign, viewport /
+   scissor / render area rotated, fragment [[position]] and derivatives swapped in the lowering). The current turn
+   pass stays as the fallback (blits, compute writes, sampling the drawable, MSAA resolve). 180 degrees: the display
+   pipes' H+V flip at scanout. The SM8150 display cannot rotate 90 degrees at scanout (inline rotation is DPU 6.x+);
+   its offline rotator (mdss_rotator@ae00000) was considered and rejected: same memory traffic as the turn plus a frame
+   of latency and a new driver.
+3. **Venus kernel driver** (ios-redfin `sweet_venus.c` + `sweet_vmmu.c` + iokit SweetVenus/SweetVideoMMU, MIT): SM8150
+   values (see the Venus section below); first test = power-up and firmware start only.
+4. **Hardware 2D scaler / colour converter** (AppleM2ScalerCSCDriver) on the display's writeback path (ios-redfin's
+   VIG1 -> LM2 -> PP2 -> CTL1 -> WB2 + CDM0; ~0.3-1.5 ms vs 5-19 ms for today's CPU stand-in, and it takes the video
+   formats the stand-in refuses). Needed to show decoded video; also Core Animation snapshots and VTPixelTransfer.
+5. **VideoToolbox decode plug-in, then encode** (ios-redfin vtvenus / vtvenc).
+6. **Display offloads**: hardware layers (video NV12 on a VIG pipe with its CSC, keyboard, overlays: no GPU redraw),
+   check the QSEED3 display scaler is on for hotdogg's panel layout (`dmesg | grep "SWEET FB: hardware scaling"`),
+   destination scalers, hardware rounded corners (ios-redfin display.md has SM7250 register notes).
 
 ## Next up
 1. **build.sh on `testing`**: drive the real build from the new repo layout (sibling clones, no `$H`/`$WT`/`ios-sweet-latest`
@@ -231,3 +262,20 @@ Updated 2026-12-10. Phone notes and this file are the same list; this file wins.
 - `sb=2` was the battery setting (now `sweetbattery=2`); the kernel security mode is `sweetsecurity`
 - The real security kexts (AMFI, Sandbox, Image4) are commented out in usb-host.txt on purpose
 - `ssh guacmac` logs in as root; per-user things (keychain) need `launchctl asuser 501 sudo -H -u corey ...`
+
+## Hardware video decode/encode (Venus), from ios-redfin (MIT) — started 2026-12-19
+- Source: DenialOfGravity/ios-redfin `xnu/src/bsd/dev/sweet_venus.c` (+ sweet_venus_abi.h, sweet_vmmu.c, sweet_flags.c,
+  sweet_stall.h, iokit SweetVenus.cpp, SweetVideoMMU.cpp) and `phone/video/` (VideoToolbox decode plug-in vtvenus,
+  encoder vtvenc, test tools). Their code is MIT (from Yofuness/ios-flame); register values only from Qualcomm's
+  downstream sources, no GPL code. Credit both in CHANGELOG/README when it lands.
+- hotdogg device tree (build/hotdogg.dtb, decompiled build/hotdogg.dts): vidc@aa00000 size 0x200000, IRQ SPI 174
+  (same as redfin's SM7250), PAS id 9, GDSCs mvsc/mvs0/mvs1 at videocc 0xab00814/874/8b4 (same offsets), videocc
+  "qcom,videocc-sm8150-v2" at 0xab00000, firmware carve-out pil_video 0x90e00000 + 0x500000 (redfin 0x86a00000),
+  apps SMMU SIDs venus_ns 0x2300 mask 0x60 (redfin 0x1380), sec non-pixel 0x2304/0x60, IOVA pool 0x25800000 +
+  0xba800000 (same), gcc clocks video_axic/axi0/axi1 (gcc phandle ids 0xc3/0xc1/0xc2, ahb 0xc0), LLCC slices 2 and 3.
+- To change for SM8150 in sweet_venus.c's table: GCC video clock offsets (AXI0/AXI1/AXIC instead of lito's one AXI),
+  video_pll0 (SM8150: Trion PLL, lito: Lucid), the TBU for SIDs 0x2300 and its vote GDSC, efuse bits, firmware PA,
+  the low-RAM window for queues/buffers (the 32-bit firmware needs IOVAs/PAs below 4 GB: pick free low RAM on this
+  phone), cmd-db/RPMh (our sweet_rpmh.c has write only: add vote/find), sweet_smc (ours is inline in sweet_gpu.c).
+- Firmware: venus.mdt + venus.b00..b04 from One UI's /vendor/firmware_mnt/image/ (2023-07-29), to the iOS root's
+  /usr/standalone/firmware/sweet/ like a640_zap; never in a repo.

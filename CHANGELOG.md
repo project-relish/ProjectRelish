@@ -18,10 +18,135 @@
   hitches everywhere). The measurement is retried and takes the shortest frame interval that several agree with (an
   average over missed frames had locked to 41 Hz), `kern.sweet_fb_refresh` shows the lock and why it failed, and
   `kern.sweet_fb_relock` measures again at run time (1) or takes a period in microseconds (e.g. 11148); respring after.
-- iOS speed: clock reads no longer trap into the kernel when audio is off (`sweetaudio=0`, as on hotdogg): the
-  24 MHz timebase (`sweet_tb24`, for CoreAudio) made every user-space clock read a kernel trap, 31% of backboardd's
-  CPU samples. iOS now runs at the counter's own 19.2 MHz unless audio is on; `sweettb24=1` forces 24 MHz. macOS
+- iOS speed: clock reads no longer trap into the kernel without the kernel's IOAudio2 stand-in (`sweetaudio=0`, as on
+  hotdogg): the 24 MHz timebase (`sweet_tb24`, which only that stand-in needed) made every user-space clock read a
+  kernel trap, 31% of backboardd's CPU samples. iOS now runs at the counter's own 19.2 MHz; the HakiosAudio HAL
+  plug-in paces itself by mach_timebase_info, so its sound is unaffected. `sweettb24=1` forces 24 MHz. macOS
   unchanged for now.
+- Storage speed (kernel, iOS and macOS APFS roots): the root's reads no longer go one command at a time through a
+  bounce buffer with the CPU spinning (286 MB/s, a core busy for 70% of a read; the UFS 3.0 chip does ~1.5 GB/s).
+  The request's own pages are the DMA target, up to 15 commands are in flight, the caller does not wait on the
+  disk, and completions come by the storage interrupt. Reads only by default for the first test; writes too with
+  `sysctl kern.sweet_ufs_fast=3` (0 = the old path). `sysctl kern.sweet_ufs_stats` shows counters and the UFS link
+  (gear, lanes, mode), read once at boot.
+- Storage (relish24): writes take the fast path by default too (tested live on relish23). Completions run on their own
+  thread, so APFS's follow-up reads are no longer sent down the slow path (40% of requests were). Unaligned or very
+  fragmented requests up to 1 MiB go through a contiguous bounce buffer on the fast path instead of the slow one.
+  The stats now say why a request was not taken, and the link line shows connected lanes and the storage chip's own
+  maximum gear. `sysctl kern.sweet_ufs_lanes=2` (relish25; relish24's
+  string switch refused the value) switches the link from one lane (as the bootloader leaves it) to two;
+  `sysctl kern.sweet_ufs_link` shows the link and the result. Tested on relish25: two lanes in 90 us, reads
+  438 -> 725 MB/s. From the next kernel the switch happens at boot.
+- macOS app launches (relish27): every app waited ~7.6 s at start. AppKit asks MobileGestalt for the hardware
+  accent colour, MobileGestalt waits for the syscfg service AppleDiagnosticDataAccessReadOnly, which the port never
+  had, and only went on at its timeout (found with DTrace). The kernel now publishes a stand-in for it that answers
+  every syscfg key as absent, so the wait ends at once (iokit/Kernel/arm/SweetSysCfg.cpp).
+- macOS (hotdogg): stuck at the Apple logo with the 12-13 GPU driver on the new kernels (WindowServer's main thread
+  waited forever in MetalContext::Finish for its window-effects work). The current driver (relish-gpu 364, built for
+  macOS) boots to the desktop. The macOS frontend build was broken since the shader-priming change: the Shader Cache
+  app's worker shares PrimeShaders.h but has no frontend; on macOS the cache-clearing call is now looked up at run time.
+- GPU driver (364): depth bias is supported (games that use it, such as Minecraft, had whole frames refused).
+- GPU driver (363): landscape game frames are turned onto the screen even when the game presents after finishing
+  its command buffer (Minecraft stayed black until the phone was rotated).
+- GPU driver (362): every presented landscape game frame is now turned onto the screen, whichever way the game drew it.
+- GPU driver (361): landscape games that copy their finished frame into the screen image (Minecraft) now update
+  the screen every frame, not only after the phone is rotated.
+- GPU driver (360): timed drawable presents (at a time, after a minimum duration) are shown right away instead of
+  waiting for display feedback the port does not give; apps that stop drawing now log where their threads wait.
+- GPU driver (359): render pipelines whose vertex shader reads some vertex attributes itself are no longer refused
+  (Minecraft drew black because of it).
+- GPU driver (358): games: cube textures, pipeline reflection, occlusion-query buffers (answered as visible),
+  RG11B10 float render targets, stencil views and render targets made without the render-target flag (Minecraft and
+  Cut the Rope were refused on these). UI: the render server's replay thread is no longer woken by the kernel for
+  each render pass.
+- GPU driver speed (357): GPU memory the render server frees is kept for reuse longer and matched more loosely,
+  so new textures need fewer kernel allocations on Core Animation's thread.
+- GPU driver speed (356): the render server's GPU-command handoff thread stays awake through a frame instead of
+  being woken by the kernel for every batch, which cost Core Animation's render thread time on each handoff.
+- GPU driver speed (355): the render server's new textures get their GPU memory without holding the driver lock,
+  so frame replay no longer pauses for those kernel allocations.
+- GPU driver speed (354): less fixed work per draw and per render pass in the render server's replay (no
+  allocations per draw, no clock reads per pass outside measurement, lock-free counters).
+- GPU driver speed (353): a frame's GPU work goes to the kernel in a few merged submits instead of one per render
+  pass into a surface (each one woke the submit thread).
+- GPU driver speed (352): cheaper cache maintenance of Core Animation's shared memory at each commit (a clean
+  instead of a clean and invalidate, without a kernel call per buffer).
+- GPU driver speed (351): the replay thread takes the driver lock once for all the work waiting instead of once per
+  render pass, and the commit's handler registration no longer waits for the lock.
+- GPU driver speed (350): in the render server, recording Core Animation's GPU calls and replaying them into the
+  GPU driver run on two threads at once (the recording no longer needs the driver lock), so each frame's replay
+  overlaps its recording instead of following it.
+- GPU driver speed (349): the render server's Core Animation no longer waits for the driver to finish replaying a
+  frame before starting the next one (2-3 ms a frame); the display's copy of a frame waits for it instead.
+- GPU driver speed (348): GPU work goes to the kernel from a submit thread of its own, as soon as each render pass is
+  done: the GPU works during the frame again (345-347 made it wait for the whole frame), and the thread replaying Core
+  Animation's work never waits for the kernel.
+- GPU driver speed (347): fewer kernel memory allocations for Core Animation's animated textures (a slightly larger
+  free block is reused), and fewer kernel clock reads while the driver lock is lent out.
+- GPU driver speed (346): fixes 345's flicker: a frame's work reaches the kernel before the app is told it is
+  scheduled, in one submit per frame.
+- GPU driver speed (345): render passes into shared surfaces no longer go to the kernel one by one in the middle of
+  the frame (they go with the rest of the frame's work, after its commit), and freed GPU memory is kept for reuse a
+  few seconds longer.
+- GPU driver speed (344): threads waiting on the driver lock while a replay lends it out now sleep instead of spinning
+  (that spinning was ~6% of the render server's CPU, part of it on Core Animation's thread), and GPU memory is reused
+  instead of allocated from the kernel for most of the remaining allocations.
+- GPU driver speed (343): less timing overhead on the thread that replays Core Animation's work (kernel clock reads
+  per command and per draw were left on by the frame statistics).
+- GPU driver speed (342): Core Animation's texture creation no longer waits for a whole encoder's replay (the replay
+  lends it the driver lock between commands), the lock is spun on briefly before sleeping, and pipelines made before
+  an install are found again after it (the first minute after an install no longer recompiles every pipeline).
+- GPU driver speed (341): Core Animation no longer waits for the driver lock when it waits for its frame to be
+  scheduled (up to 29 ms each), less repeated bookkeeping in each encoder's replay, a larger texture pool, and
+  measurements of where the render server's frame time goes (lock holders, pipeline creation, Core Animation's waits
+  for the encode thread).
+- GPU driver speed (332-340): the wallpaper's GPU passes render in tile memory again (they froze every app for up to
+  300 ms), no shader compiles at a draw after an install (the precompile runs with every install), pipeline creation
+  outside the driver lock, fewer kernel allocations (texture pool, BO cache matching), freedreno's texture-state cache
+  bounded, and (340, opt-in per process) the replay of Core Animation's work on a thread of relish's own.
+- GPU driver speed (331): surfaces the GPU drew into are no longer cache-flushed again by the next frame that reads
+  them; after a render pass that redrew only part of a surface, only the rows it drew are flushed; and a render
+  pipeline made before (in any process) is looked up by a cheap key instead of decoding its shaders again (~20 ms per
+  new pipeline on Core Animation's thread).
+- GPU driver CPU: bindings go only to the shader stage that reads them (switch `relish-nmb-bind-both-stages`). The cache
+  flush's cheaper surface check (292-304) was taken out again: it crashed backboardd when a surface spanned a guard region.
+- GPU driver: first step toward compiling Metal shaders without metal2vulkan. Darwin on redwood's AIR frontend (MIT,
+  ported to Mesa 26.2) is built into relish; with `/var/local/relish-nmb-air-shadow` naming a process, each pipeline's
+  functions are also translated straight from AIR and compiled by ir3, logged ("air shadow ...: ok" or "refused") and
+  thrown away. metal2vulkan's shaders still draw. First run: every function of backboardd and the wallpaper poster was
+  taken, and the poster's heavy shader came out 40% shorter with double the parallel waves. The shadow work now runs on
+  a background thread, so it no longer stalls the compositor.
+- GPU driver: Metal shaders can now be drawn straight from AIR (`/var/local/relish-nmb-air-draw`, per process): built in
+  the background and cached, used as soon as they are ready, metal2vulkan's shaders otherwise and for anything the AIR
+  path cannot take. Fixes for Mesa 26: fused multiply-add and point coordinates.
+- GPU driver speed: Metal shaders drawn from AIR bind their buffers, textures and samplers directly, without the
+  per-draw binding plan that was about a third of the compositor's draw time. The wallpaper poster now goes through
+  AIR too. Correct colours for Core Animation's layers (16-bit vertex colours, vertex attribute order) and for the
+  Control Center blur (buffer offsets).
+- GPU driver: fixes for the lock-screen wallpaper's coarse film grain (a sampler setting and 16-bit derivatives).
+- GPU driver: shader precompile. After an install, `relish-air-warm` builds every shader the phone has used into the
+  new build's caches before the respring, so nothing compiles on first use (and processes iOS restarts, like the icon
+  renderer behind the App Library, find their shaders ready).
+- GPU driver: Control Center's edge highlight shaders (brim) run on the new shader compiler too; a flicker fix for
+  the glass.
+- GPU driver: much less CPU cache cleaning of shared memory per frame (app switcher, App Library, Control Center).
+- GPU driver: an experimental 16-bit path for Metal `half` maths (`/var/local/relish-nmb-half16`, off by default: it
+  made the shaders longer, not shorter). Also: per-process GMEM switch (`relish-nmb-gmem-for`), replay step timing in frametimes.
+- GPU driver: the kernel submits of a frame now happen on relish's submit thread after commit, not in the middle of
+  replaying the next pass (Mesa patch 0029; `/var/local/relish-nmb-defer-128` restores Mesa's rule).
+- GPU driver: draw culling, Core Animation draws hidden under a later opaque rectangle are skipped (after ios-redfin,
+  MIT; `/var/local/relish-nmb-no-cull` turns it off); unchanged viewports/scissors are not re-sent.
+- GPU driver: eager replay, each Metal encoder turned into GPU commands as soon as it ends instead of all at commit
+  (`/var/local/relish-nmb-no-eager` turns it off); frametimes now reports the replay's running time and the GPU
+  kernel calls.
+- GPU frontend: the encode thread polls briefly for the next batch instead of sleeping between every encoder
+  (`/var/local/relish-nmb-encode-spin-us`, default 60, 0 off).
+- GPU speed: Metal `half` maths no longer rounded back to 16 bits after every operation (metal2vulkan's emulation
+  without shaderFloat16): iOS 27's Liquid Glass and blur shaders are half throughout, and the glass background alone
+  was half of Control Center's GPU time. `/var/local/relish-nmb-exact-half` keeps the rounding. GPU trace per render
+  pass (`relish-nmb-gputrace`) and shader statistics (`relish-nmb-shaderstats`) to find such costs.
+- GPU: relish's completion thread runs at the user-interactive QoS (as ios-redfin's GPU waiter); the kernel's fence
+  wait no longer spins by default (`kern.sweet_gpu_spin_us` 0). GPU trace per render pass: `/var/local/relish-nmb-gputrace`.
 - GPU fence waits: the 2 ms spin before sleeping on the fence interrupt is settable at run time
   (`kern.sweet_gpu_spin_us`, default 2000); it was 9.6% of backboardd's CPU samples.
 - macOS: a USB mouse wheel scrolls 4 lines per notch instead of 1, further when turned fast (`kern.sweet_scroll_lines`,
