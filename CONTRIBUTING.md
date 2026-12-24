@@ -18,7 +18,7 @@ Every repo has `main` (tested on a phone, tagged releases) and `testing` (work i
 4. **Proof it boots**: a photo or log of the boot menu and the first OS that comes up.
 5. **Into the project**: transfer your device repo to the `project-relish` organisation (Settings → Transfer; GitHub
    keeps redirects from the old address). You stay its maintainer with write access to that repo. The phone gets a
-   row on the website's Devices page and a column in STATUS.md.
+   row on the website's Devices page, a row in STATUS.md and its own `devices/<codename>/STATUS.md`.
 
 ## Rules for every contribution
 - Only your own code, or open-source code with its licence kept (add it to CREDITS.md).

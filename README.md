@@ -11,7 +11,7 @@ software you supply yourself.
 | OnePlus 7T Pro 5G McLaren | `hotdogg` | SM8150 (855+) | Boots to the desktop | see STATUS |
 | OnePlus 7 Pro | `guacamole` | SM8150 (855) | Boots to the desktop | see STATUS |
 
-What works and what doesn't is in [STATUS.md](STATUS.md); what changed is in [CHANGELOG.md](CHANGELOG.md).
+What works and what doesn't is on each phone's status page, listed in [STATUS.md](STATUS.md); what changed is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Repositories
 

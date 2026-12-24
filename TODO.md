@@ -403,7 +403,7 @@ Order: UFS first (testing), then the rest below. Reasoning is in the 2026-12-21 
 - Every commit that changes build or boot behaviour updates build.sh and README in the same commit; pre-commit reminder
 - README: generated sections (working/not working from STATUS.md, recent changes from CHANGELOG.md) via
   `tools/update-readme.sh` in the pre-commit hook; optional badges
-- STATUS.md is the one-page source of truth (fill in the iOS rows)
+- `devices/<codename>/STATUS.md` is the source of truth for each phone; STATUS.md lists them
 - Phone doctor script: crash loops, CPU, kexts, display/DP, touch, Wi-Fi, keychain; pass/fail
 - Unattended setup: command runner (launchd runs scripts from outputs/claude-queue/); rebootbl on the phone; panic →
   restart reason bootloader, panic text saved; watchdog (wait for SSH, else flash last-good to boot_b and report); screen
