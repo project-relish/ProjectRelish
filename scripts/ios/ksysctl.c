@@ -11,10 +11,19 @@
 
 static int show(const char *name, int bare)
 {
-	unsigned char buf[8192];
-	size_t len = sizeof(buf) - 1;
-	if (sysctlbyname(name, buf, &len, NULL, 0) != 0) { fprintf(stderr, "%s: %s\n", name, strerror(errno)); return 1; }
+	/* 2026-12-21: sized from the kernel (kern.sweet_log_prev is 256 KiB; an 8 KiB buffer gave ENOMEM) */
+	size_t len = 0;
+	if (sysctlbyname(name, NULL, &len, NULL, 0) != 0) { fprintf(stderr, "%s: %s\n", name, strerror(errno)); return 1; }
+	len += 4096;
+	unsigned char *buf = malloc(len + 1);
+	if (!buf || sysctlbyname(name, buf, &len, NULL, 0) != 0) { fprintf(stderr, "%s: %s\n", name, strerror(errno)); return 1; }
 	buf[len] = 0;
+	if (len > 4096) {	/* a log: as it is */
+		fwrite(buf, 1, len, stdout);
+		if (buf[len - 1] != '\n') printf("\n");
+		free(buf);
+		return 0;
+	}
 	int text = len > 0;
 	for (size_t i = 0; i < len; i++)
 		if (buf[i] == 0 ? i != len - 1 : (buf[i] < 0x20 && buf[i] != '\n' && buf[i] != '\t')) { text = 0; break; }

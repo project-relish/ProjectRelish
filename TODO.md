@@ -27,18 +27,20 @@ Updated 2026-12-10. Phone notes and this file are the same list; this file wins.
   directly, no trap; macOS uses mach_timebase_info); when audio returns, scale the audio driver's timestamps instead.
   Fallback if something hardcodes 24 MHz: patch mach_absolute_time in the shared cache to scale in userland. Could
   ride along with relish20 (boot-args only, no kernel code).
-  2026-12-19: done for iOS in relish22 (off by default when sweetaudio=0); macOS still to test.
-- **Sound and a fast clock together (iOS): mostly a non-issue** (2026-12-19). The 24 MHz timebase was for the
-  kernel's IOAudio2 stand-in (SweetAudio, `sweetaudio=1`), whose clock CoreAudio's IOAudio2 path read as 24 MHz. iOS
-  audio goes through the HakiosAudio HAL plug-in (relish-userland/ios/audio), which paces itself by
-  mach_timebase_info, as ios-redfin's RedwoodAudio does at 19.2 MHz (iOS 16, speaker and mics working). So with
-  `sweetaudio=0` (hotdogg) the plug-in keeps sound and the fast clock together. To check on hotdogg: the plug-in
-  loaded, a tone at the right pitch/length. Known 19.2 MHz trap from redfin: CMCapture's capture-audio gap check
-  overflows (mediaserverd grows 1.5 GB/s with Live Photo); their fix sets the node's _silenceFramesFillingDisabled
-  (phone/audio/inject_media.c there) -- needed once the camera works.
+  2026-12-24: the fallback above is what was done, see the next item.
+- **Liquid Glass flicker (iOS, reported 2026-12-24 on relish65):** open; whether it is older than relish65 is not known.
+  Intermittent; not seen in the first minutes on driver 367 (its GPU resets, now fixed, dropped backboardd's frames). When it
+  comes back: `ssh guac sysctl -n kern.sweet_gpu_stuck` right away (resets went up or not).
+- **YouTube app opens slowly** (always has, 2026-12-24): its own requests end within 3 s and it already decodes a video behind the
+  splash screen. Not now.
+- **Sound and a fast clock together:** 24 MHz and no traps, relish65 + `tb24-install.sh` (iOS works, 2026-12-24; see CHANGELOG).
+  Then macOS: `tb24-patch.py` on its `dyld_shared_cache_arm64e.01` (checked: it matches), installed as `macos27-dsc-ls-install.sh`
+  does, and its sound (HakiosAudio + adspd, `relish-userland/macos/macos/audio-install.sh`; adspd there lacks iOS's newer locks).
+  Known 19.2 MHz trap from redfin (CMCapture's capture-audio gap check) should be gone with 24 MHz.
 - **iOS Control Center is GPU-bound** (2026-12-19): ~10 ms GPU median, 18 ms p95 at the top clock (675 MHz), 64 render
-  passes a frame; sysmem doubled it (bandwidth-bound: GMEM stays). Next: GPU timestamps per pass to find the costly
-  passes. Also: make `kern.sweet_gpu_spin_us` default 0 in the next kernel (tested live: fence wait 9.9% -> 2.8%).
+  passes a frame; sysmem doubled it (bandwidth-bound: GMEM stays). 2026-12-24: the frame itself never was
+  in GMEM (a wrong guard), fixed in GPU driver 368, to test with `scripts/ios/control-center.sh IP`. Then: the glass shader
+  (~0.33 ms for each small module). Also: make `kern.sweet_gpu_spin_us` default 0 in the next kernel (tested live: fence wait 9.9% -> 2.8%).
 - **Safari takes ~10 s to open.** Not the display path (that costs ms per frame). Suspects, in order: UFS read speed
   (unmeasured; UFS 3.0 should do 1000+ MB/s), the clock traps above, launch work landing on the saturated A55s
   (`kern.sweet_sched_qos`), first-launch shader compiles (WebKit.GPU 100-500 ms commits; cached from the second launch
@@ -71,15 +73,147 @@ Order: UFS first (testing), then the rest below. Reasoning is in the 2026-12-21 
    pipes' H+V flip at scanout. The SM8150 display cannot rotate 90 degrees at scanout (inline rotation is DPU 6.x+);
    its offline rotator (mdss_rotator@ae00000) was considered and rejected: same memory traffic as the turn plus a frame
    of latency and a new driver.
+   2026-12-21 re-scope: bigger than first said. Every vertex shader needs a rotation transform (a driver uniform,
+   so no per-target pipeline variants), fragment [[position]] / dFdx / dFdy too, the pass's attachment swapped for the
+   portrait surface, viewport/scissor rotated, and a per-drawable fallback once anything reads the drawable. Gain is
+   ~1 ms of GPU a frame while Minecraft is CPU/lock bound: after video.
 3. **Venus kernel driver** (ios-redfin `sweet_venus.c` + `sweet_vmmu.c` + iokit SweetVenus/SweetVideoMMU, MIT): SM8150
    values (see the Venus section below); first test = power-up and firmware start only.
+   relish29: stage 1 written (bsd/dev/sweet_venus.c, kern.sweet_venus_step 1/2/3): power, clocks (PLL 480 MHz,
+   iris 240 MHz), GDSCs, GCC AXI clocks, SF TBU vote, firmware through PAS 9 into pil_video_region 0x90e00000.
+   Stage 2: SMMU context bank for SIDs 0x2300/mask 0x60 (XNU's RAM is all above 4 GB, the 32-bit firmware needs
+   IOVAs), HFI queues in low memory, SYS_INIT; the same SMMU code serves the writeback scaler (4).
+   relish29 test: all three steps work. Step 1: PLL locked (mode 0xd0800005), GDSCs on, codec hardware version
+   0x5010002f (Venus 5.1: the v4/v5 register layout, CPU_CS at +0xd2000, wrapper at +0xe0000, as used). Step 2:
+   INIT_IMAGE, MEM_SETUP (0x90e00000 + 0x500000), AUTH_AND_RESET all status 0: TrustZone accepts and starts the
+   firmware; ctrl status 0 (it waits for the host's CTRL_INIT, stage 2). Step 3: SHUTDOWN 0, GDSCs collapse.
+   relish32 test: stage 2 WORKS: CB21 (SMR26..29), queue block 0xc4000000, MEM_PROTECT_VIDEO_VAR 0, CTRL_INIT
+   0x40000001, SYS_INIT done, firmware "14:VIDEO.IR.1.2-00031-PROD-1.261943.2" (relish30/31: the 1 KiB packet buffer
+   rejected SYS_INIT_DONE; 12 KiB like ios-redfin).
+   relish33: stage 3 written (step 5): an in-kernel H.264 decode of /var/tmp/venus-test.264 into a 1:1-mapped window,
+   first picture to /var/tmp/venus-frame0.nv12 (tools/venus/nv12-to-ppm.py). Proves sessions, buffers and decode
+   before the user client. Next once it decodes: sweet_vmmu-style 4 KiB page tables in CB21 for IOSurfaces/user
+   buffers, the SweetVenus user client (sweet_venus_abi.h), then VideoToolbox. Not yet: interconnect bandwidth
+   vote (ios-redfin votes 6.5 GB/s), clock above 240 MHz.
+   relish33 test: DECODE WORKS: 3 internal + 4 input + 16 DPB + 16 OPB buffers (59 MiB), 30 pictures in 158 ms
+   (~190 fps at 720p, 240 MHz, no bandwidth vote), session closed. Step 3 panicked: ml_io_map is KMA_PERMANENT, so
+   ml_io_unmap of the window panics; relish34 uses ml_io_map_unmappable. Picture not yet checked (/var/tmp is cleared
+   at boot).
+   relish34 test: the first picture is correct (testsrc2 frame 0, colours and timecode right): Venus decodes H.264.
+   relish35: user client written (bsd/dev/sweet_venus_abi.h + iokit SweetVenus.cpp from ios-redfin; session code in
+   sweet_venus.c on the caller's thread under sv_lock, pictures copied out of the write-combined window by copyout).
+   Test tool tools/venus/venus-uc-test. Then: VideoToolbox decode plug-in (ios-redfin vtvenus) on it; HEVC; zero-copy
+   into IOSurfaces (4 KiB page tables in CB21) once copy-out is the limit (4K); bandwidth vote; power-up kept warm.
+   relish35 test: WORKS. 60/60 pictures of the 720p clip in 552 ms (108.7 fps through the user client), power-up
+   460 ms, picture correct. Copy-out 2.7 ms per 720p picture (~520 MB/s from the write-combined window: 30% of the
+   time; 4K would be ~23 ms) -> zero-copy into IOSurfaces matters before 4K60.
+   relish36: VideoToolbox plug-in (ProjectRelish/video/vtvenus = ios-redfin vtvenus + vtdecode probe, MIT) in the
+   ExampleIPB slot; kernel: kern.sweet_venus_kernel, errors as messages (ERROR -E2BIG per frame), SPS crop (ios-redfin's
+   parser), RECV/SEND wait with sv_lock dropped, CREDIT answered UNCREDIT -ENOTSUP. Env: VTVENUS_HEVC=0, SURF=0.
+   Unknown: whether iOS 27.2's VideoToolbox still loads /System/Library/VideoDecoders/ExampleIPB.videodecoder.
+   relish36 test: the slot works (VTIsHardwareDecodeSupported(avc1) 1, "using hardware decoder: yes", remote session
+   in mediaserverd), then Qualcomm crashdump, right after venus-uc-test had powered Venus down: power-up #2 in one boot.
+   relish37: Venus stays up after a client closes (window released + TLBI); "power-up N this boot" in the state.
+   To understand: why a second PAS start in one boot crashes (the firmware carve-out or the content-protection
+   ranges still locked after SHUTDOWN? SMMU bank restore?). Later: firmware power collapse for idle power.
+   relish37 test: VIDEOTOOLBOX HARDWARE DECODE WORKS: vtdecode --hw require, 60/60, 0 errors, all 60 luma CRC32s equal
+   ffmpeg's decode; 56 fps wall incl. session start. Next: real apps (Photos/Safari/AVPlayer), 1080p/4K clips,
+   HEVC, zero-copy, encode (vtvenc).
+   relish37 open issue: after the VideoToolbox test (Venus up, plug-in used via videocodecd) the phone looped on
+   unlock (instant respring after the passcode, no crash report; SpringBoard killed every 5-30 s), then rebooted by
+   itself; after that reboot the home screen works. Not the plug-in (looped with it moved out), not Venus being up
+   (looped after step 3), not GPU pool memory (2.3 GB free), relish-metal log clean. The only SpringBoard report,
+   ExcUserFault 20:13, is a simulated (non-fatal) "Failed to get the icon cache path" fault, also seen Dec 13/19.
+   Next time: kdmesg | grep -a (plain grep stops at binary data) right after a failed unlock.
+   Retest on a fresh relish37 boot: venus-uc-test + vtdecode, then lock/unlock: unlocks fine. Not reproduced; most
+   likely fallout of the relish36 crashdump in that boot. Watch for it.
+   relish38: HEVC 8-bit (ios-redfin SPS parser), cacheable window + cache upkeep (FlushPoC before CPU reads, CleanPoC
+   after CPU writes), windows sized from the buffer requirements (up to 3 low regions, 1 GiB each, L2/L2B/L2C tables),
+   credits: CREDIT/UNCREDIT, pictures placed into lent IOSurfaces by SweetVenus.cpp sweet_venus_surf_place (rows
+   copied, CleanPoC). Plug-in: VTVENUS_HEVC=1, HEVC10=0 (also the compiled default now), SURF=1. Still a copy (kernel,
+   cached): true zero-copy = Venus writing into the surface pages needs 4 KiB page tables + matching layout.
+   GPU offload candidates after video: MDP overlay planes for video (NV12 scanout, no GPU compositing of video
+   layers), the writeback scaler (M2Scaler), both need display-side SMMU mappings (same page-table code as above).
+   relish38 test: 1080p H.264 + HEVC bit-exact through the kernel (60/60, 107 fps, copy-out 0.56 ms/picture). 4K
+   H.264: the phone rebooted during the session setup (suspect: mapping ~500 MiB of windows into the kernel, pmap_map
+   panics when pmap_enter fails). relish39: per-buffer CPU mappings for inputs/OPBs only; kern.sweet_log_prev
+   (sweet_ufs.c) for the panic text; sweet_log_sync before the window allocation.
+   Decision (user, 2026-12-21): 4K not needed, 1440p max. Kernel refuses > 2560x1440 (ENOTSUP), plug-in limit raised
+   from ios-redfin's 1920x1088 area to 2560x1440 either way round. Clips c1440.*; the c2160 ones are in
+   research/video/_to_delete.
+   relish39 test: kern.sweet_log_prev worked (after ksysctl got a sized buffer): 1440p H.264 decoded 60/60, then
+   "pmap_remove_options_internal: invalid address range ...3000" in win_release: 4 KiB-aligned buffer mappings on a
+   16 KiB-page kernel. relish40: buffers round_page()d, unmap trunc/round_page.
+   relish40 test: ALL PASS. Kernel 1440p H.264 78 fps / HEVC 71 fps bit-exact; VT H.264 1080p/1440p bit-exact;
+   AVFoundation HEVC MP4 in hardware but 18 fps (1080p) / 11 fps (1440p) to BGRA: the 420v->BGRA pixel transfer is
+   the limit (M2Scaler CPU stand-in or software), next to fix (hardware scaler / GPU path). Venus core clock still
+   240 MHz (rcg_240): raise toward the SM8150 maximum for 1440p60 headroom. AVAssetReader returned 58 of 60 frames
+   (check whether that is the reader's edit list or dropped frames).
+   relish41: clock 444 MHz in sessions (venus_speed: mmcx.lvl ARC vote TURBO via sweet_rpmh_write, RCG /2 of the 888 MHz
+   PLL; idle /4 + SVS vote). Encoder: enc_open/enc_pkt/enc_frame/enc_eos (ios-redfin sv_enc_*), SweetVenus.cpp
+   sweet_venus_surf_read (surface -> Venus NV12, FlushPoC first), ENC_OPEN/ENC_FRAME/ENC_QP/EOS/ENC_DATA through the
+   user client; plug-in video/vtvenus/vtvenc.c in /System/Library/VideoEncoders/ExampleIPB.videoencoder (+
+   /var/local/lib/vtvenc.dylib for vtenc_test). Not yet: zero-copy encode input, firmware rate control.
+   Hardware scaler (the BGRA conversion and GPU offload), the plan: kern.sweet_scaler_stats first (does the
+   AVFoundation BGRA conversion go through the M2Scaler stand-in, and on the GPU 2D engine or the CPU?). Then MDP
+   writeback (WB2 + CDM + a VIG pipe on a spare CTL/LM, as ios-redfin's lito version): the MDP reads physical addresses
+   today (VIG SRC0_ADDR = PA, SMMU bypass for its stream), so app IOSurfaces above 4 GB need an SMMU bank for the MDP
+   stream with the scanout memory identity-mapped first (switching a live display's stream to translation), then
+   per-request 4 KiB mappings. Several test builds: bank bring-up with the display running, then WB of a known
+   buffer, then IOSurfaceAccelerator requests.
+   relish41 test: clock works (1440p decode 94/88 fps); H.264 encode works (VT picks it, also via the system slot
+   without vtenc_test registering it); HEVC 1440p encode REFUSED (-EIO at setup; notes were overwritten); encoded 1080p
+   file decodes to only 93 of 120 pictures (vtenc_test's AVCC parse broke on some samples: kernel stream or vtvenc's
+   conversion?). Scaler: AVFoundation's BGRA conversion = M2Scaler stand-in CPU path ("format" refused by its GPU path),
+   60 ms per 1440p frame.
+   relish42: fast same-size 420->BGRA loop; soft encoder properties + HEVC level; encdump sysctl; vtenc_test reports bad
+   NAL lengths; g_msg keeps history. Next if needed: multithread the conversion (8 cores), MDP writeback.
+   relish42 test: HEVC 1440p ENCODE WORKS (120/120, 182 fps); H.264 1080p encode file decodes 120/120 (the earlier 93
+   was a short file). Raw encdump decode gave EIO (not looked at: the plug-in's file is right). Conversion still 68 ms:
+   fast loop not taken (rect path?). Decoding the encoded HEVC failed: errors 0x1004 that arrived during SESSION_INIT,
+   i.e. late messages of the encoder session that just closed (same session id).
+   relish43: fast loop in convert_rect too + kern.sweet_scaler_fast counters/miss reason; pump+clear ds.err before
+   SESSION_INIT.
+   relish43 test: fast rect loop used (58/58), conversion ~40 ms (from ~68); encode->decode both codecs 120/120.
+   relish44: SweetSurface::kernelAddressCached + FlushPoC/CleanPoC around the CPU conversions (sweet_scaler_cached).
+   relish44 skipped: going to the hardware path instead. Step 1 is the `mdpwb` phone tool (SMMU bank for the display
+   stream + WB2 tests, no reboot per try). Then: the same in the kernel (bank at boot, window slots per IOSurface,
+   SweetM2Scaler requests to VIG2 -> WB2, the CPU loop kept as fallback for formats/rects WB2 refuses).
+   relish45: written (sweet_mdpwb.c + SweetM2Scaler hook, YUV -> 32-bit only). Next: RGB -> RGB scaling (GPU refuses
+   > 2x down), CDP / QoS. relish45 tested: 1440p AVFoundation 15.8 -> 32.8 fps; the hardware time is the MDP core
+   clock (345 MHz, 1 px/clock): 460 MHz needs MMCX TURBO, so a shared MMCX vote count with Venus first.
+   relish46: YUV out through CDM0 + backboardd's requests through the writeback (YouTube black). What the writeback
+   can't do is still refused for backboardd: next, the request fields not decoded yet (+020 flags 0x3000, +024
+   0x200000) and whatever formats show up in kern.sweet_scaler_last.
+   relish47: 10-bit ('x420'/'xf20') in and out (out self-checked), CPU 10-bit copy. Then: MMCX shared vote + 460 MHz.
+   relish30: stage 2 written (step 4). Next after it answers SYS_INIT: sweet_vmmu-style 4 KiB page mappings of
+   IOSurfaces in the same bank, decode sessions (H.264, HEVC), the user client, then VideoToolbox.
 4. **Hardware 2D scaler / colour converter** (AppleM2ScalerCSCDriver) on the display's writeback path (ios-redfin's
    VIG1 -> LM2 -> PP2 -> CTL1 -> WB2 + CDM0; ~0.3-1.5 ms vs 5-19 ms for today's CPU stand-in, and it takes the video
    formats the stand-in refuses). Needed to show decoded video; also Core Animation snapshots and VTPixelTransfer.
+   Needs display-side SMMU mappings first: IOSurfaces live in XNU RAM above 4 GB, which the MDP's 32-bit
+   addresses cannot reach (ios-redfin used sweet_vmmu dynamic slots for it); after Venus stage 2's SMMU code.
 5. **VideoToolbox decode plug-in, then encode** (ios-redfin vtvenus / vtvenc).
 6. **Display offloads**: hardware layers (video NV12 on a VIG pipe with its CSC, keyboard, overlays: no GPU redraw),
    check the QSEED3 display scaler is on for hotdogg's panel layout (`dmesg | grep "SWEET FB: hardware scaling"`),
    destination scalers, hardware rounded corners (ios-redfin display.md has SM7250 register notes).
+   2026-12-23: the display scaler is on (every boot log kept says "hardware scaling on"). A hardware layer for the
+   keyboard does not look possible: Core Animation picks the layers, only takes a single IOSurface out of a frame, and
+   not under a blur (ios-redfin DSP-01, read in iOS 16.7). Video layers are still open.
+   2026-12-23 video layer, started. iOS already hands video over as its own '420v' layer; the kernel converts, scales and
+   blends it on the CPU every frame (sweet_fb_draw_nv12). Plan: VIG3 (free; VIG0/1 are the UI's halves, VIG2 the
+   writeback scaler's) on both mixers under the UI, the UI blended by its alpha. One pipe over 1440 columns at 90 Hz
+   needs ~404 Mpixel/s: MDP clock 460 MHz with MMCX at NOM. Step 1: `tools/mdp/mdplayer.c`
+   (scripts/ios/mdplayer-build.sh), from userland, no reboot per try. Step 2: the kernel: the video surface mapped through
+   sweet_mdpwb.c's SMMU bank, the UI layer blitted with its alpha, one flush for both, the CPU path as the fallback;
+   one shared MMCX vote with Venus (Venus drops the rail to SVS after a session, below what even 345 MHz should have).
+   mdplayer run 1: glitches at 345 MHz, clean at 460, over and under the UI. relish56: step 2 done and tested (SweetFramebuffer.cpp
+   fbvid_*, sweet_mdpwb.c sweet_mdpvid_*). relish57: the decoded picture itself is scanned instead of the 828-wide copy
+   (sweet_video_link, SweetTurn.h): runs, every frame at full size, no underruns; landscape the other way not seen yet. Then: do not make the copy when nothing shows it; turn landscape pictures with
+   the chip's own rotator block instead of the CPU; no UI blit when only the video changed; 10-bit video; more than one
+   layer over the video. Slight stutter in YouTube: maybe the modified app itself, to look at later (frame timing).
+   Keyboard lag is its own problem (every app, not drawing): scripts/ios/keyboard-lag.sh,
+   run while it lags (fine on a fresh relish50 boot, 2026-12-23; not the dictation-status loop).
 
 ## Next up
 1. **build.sh on `testing`**: drive the real build from the new repo layout (sibling clones, no `$H`/`$WT`/`ios-sweet-latest`
@@ -117,6 +251,54 @@ Order: UFS first (testing), then the rest below. Reasoning is in the 2026-12-21 
 5. Dock after every reboot (until hot-plug): scp dpaux to /tmp, then `/tmp/dpaux dock nopause notpg`
 
 ## Bugs
+- **iOS: a little stutter in the interface itself** (not video; reported 2026-12-24, relish57). Cause not known. 60 against
+  90 Hz, 25 s of use each (panel-60.txt, panel-90.txt): gaps over 50 ms 54 and 44, 34-50 ms 30 and 34, frames 962 and 1550: the long
+  stalls do not depend on the refresh rate, so 60 Hz is not the fix (idle pauses are in these counts too). In order:
+  1. Slow-frame recorder: works (relish58, `bsd/dev/sweet_hitch.c`, `scripts/ios/hitch.sh IP`). First run, 3 minutes after a
+     boot (1224-071450): 169 late frames of 1774: SpringBoard's main thread 74 (5.6 s, partly the boot's own work), backboardd's
+     render thread 69 (2.8 s), the GPU 17; no shader compiles; 3 waited for a CPU. GPU driver 365 takes kernel wakes,
+     mid-frame waits and symbol lookups off the render thread (tested: compositor-late frames 70 -> 43, feels a bit better).
+     SpringBoard: sbkeep fixed the widget page, the home pages behind an app and the App Library (1224-074451). Left from
+     that recording: Control Center's first opening (worst 124 ms); ReportCrash ran in both recordings, so something crashes:
+     in 1224-074451 audiomxd was replaced mid-run (pid 3094, then 3242) and spent 2.6 s of CPU starting again. Same run: one 1.0 s
+     freeze with three threads (backboardd, SpringBoard) let go in the same instant by one kernel thread, all in a
+     wait with an inheritor: probably no free memory (vm_page_wait), not proven; relish59's recorder names it.
+     health-pull 1224-0749: audiomxd fixed in relish59 (to test: rotation, no new audiomxd report). Also there: locationd 1.3 GB
+     after 33 min; AegirPoster (astronomy wallpaper) aborts in -[CAMetalLayer setPixelFormat:]; gpsd asserts in
+     CommSpi::createIoPlugin (no GPS chip); terminusd, IDSBlastDoorService; chronod at a respring.
+  2. Fix what it names. Candidates: shaders compiled on the frame (build the system interface's pipelines ahead of time, see
+     "Pipeline pre-warming" and "Shader cache"), clocks rising too late (sweet_cpufreq, the GPU governor), a busy process.
+  3. Less work a frame: no UI blit when only the video changed, no small video copy when nothing shows it.
+- **Sensors:** Level, Compass and the wallpaper's parallax work (relish61 + slpid, 2026-12-24). To test: gyro in games, the
+  start after the radio, itself sooner (`slpid-install.sh IP --log`; sensors were on 102 s after the kernel start on relish61).
+  Raise to wake works (relish62 + slpid). Tap to wake works (`tapwake.sh IP` + relish63); watch for wakes in a pocket. Not done: significant
+  motion (slower sensors at rest). Steps: not wanted (2026-12-24). FF0C/20 still gets orientation events iOS cannot read (CMEclipseReport).
+  No barometer in this phone.
+- **Boot time:** slpid runs 52 to 55 s after the kernel start, wland once at 30 s and once after 52; load average 48 three minutes
+  in. Find out where the time goes.
+- **Video cadence at 90 Hz** (by arithmetic; the 24 fps pattern is in relish45-test.txt: 120 frames in 5 s, 90 held < 50 ms,
+  30 held < 34 ms). 30 fps is even; 60 fps alternates 1 and 2 refreshes, 24 fps 3 and 4. The panel's command is
+  known (DCS 53 20 / 53 30); `scripts/ios/panel-hz.sh IP 60|90` switches at run time with a respring (works: 59.75 / 89.46 Hz). To do: 60 Hz during
+  60 fps video without a respring (does not help 24 fps).
+- **iOS typing still feels a bit late** (on hold since 2026-12-23, relish53). The usual key is ~10 ms from finger down to
+  the panel (was 29), but the slowest 10% are still ~55 ms and the worst ~126 (`kern.sweet_touch_lag`). Not the display,
+  GPU or Wi-Fi; Notes' slow stretches have no single cause (text insert 27%, CA commit 14%, RunningBoard calls 12%,
+  autocorrect wait 4%). Next: have the kernel record what each core ran during every key over 40 ms; ask whether the key
+  pop-up or the letter is late, and in which apps. Also not installed yet: slpid's slower polling (adspd.c, idle_nap).
+- **macOS 10-bit surface fix: written, parked** (2026-12-23). The same 'l10r' bug as the iOS lock screen clock (relish54);
+  the code is in the kernel tree (SweetSurface.cpp, sweet_scaler.c), so the next macOS build carries it; not compiled or
+  tested. To check then: glass (lock screen clock, Control Center, Dock), nothing blank or wrongly coloured, and
+  `sudo dmesg | grep "SWEET SURF: .l10r"` soon after login. `kern.sweet_surface_l10r=0` turns it off.
+- **iOS root full: respring loop after the passcode, then a reboot** (relish36/37, relish56; cause found 2026-12-24). At
+  ~28,000 free blocks (110 MB) APFS answers ENOSPC, SpringBoard cannot create MappedImageCache and traps in
+  -[BSUIMappedImageCache initWithUniqueIdentifier:options:]; three crashes and launchd reboots; the next boot has cleared
+  enough. Not the image or a driver. `scripts/ios/disk-space.sh IP [clean]` reports / clears (system logs alone were
+  2.1 GB). Cleaned 2026-12-24: 2.2 -> 8.1 GiB free, 115 replaced GPU drivers removed; the installers keep only the last now.
+  To do: a log cap (grows ~0.1-0.3 GB a day), a low-space warning. A bigger root (~39 GiB, fixed) is not needed for now.
+- iOS: panic at the end of that reboot, while unmounting: vnode_rele_ext "writecount -ve : -1" (vfs_subr.c:2865). Look for a
+  vnode opened for write without its count (our file readers/writers in the kernel, the root swap).
+- Kernel scaler: no 'l10r' (10-bit) support. Surfaces keep that format since relish54 (iOS, the lock screen clock fix) and relish56 (macOS, to test), so a
+  scaler request with one is refused. None seen so far (`sysctl kern.sweet_scaler_last`).
 - WindowServer abort in NativeAdrenoMetal (`nmb_texture_new`), triggered by the App Store. Likely GPU pool or address-space
   limit (see unified memory). Driver must fail gracefully, not abort()
   (2026-12-11: the driver already returns nil; WindowServer aborts on it. Test `sweetgpuum=1`, docs/gpu-memory-and-display.md)
@@ -136,6 +318,10 @@ Order: UFS first (testing), then the rest below. Reasoning is in the 2026-12-21 
 - macOS SweetACM from boot (`kern.sweet_passcode` mode 2 before wland, relish17, 2026-12-14): Wi-Fi never came up;
   wland's RPMh cx.lvl vote timed out (ETIMEDOUT, TCS quarantined). Set live after Wi-Fi is up it is fine. Find what
   the keystore/ACM path at boot changes before wland's vote, then make mode 2 the macOS default again.
+  2026-12-24: possibly the false RPMh timeout fixed in relish64 (see CHANGELOG); try mode 2 from boot again on that kernel.
+  The same may hold for hotdogg's `mss.lvl` vote that "never completes" (skipped in wland.c; works without it).
+- Shutdown panic at the very end of a reboot, after iOSRoot27 is unmounted (iOS, seen 2026-12-24): `vnode_rele_ext ... writecount -ve`,
+  vfs_subr.c:2865. Nothing noticed from it so far.
 - Crash loops: mobileactivationd and apsd disabled 2026-12-11 (each restarted ~26 times / 10 min; also in
   macos27-extras.sh). mobileactivationd: no IOPMUPrimary, exits by design. apsd: aborts creating
   /Library/Keychains/apsd.keychain (CSSMERR_DL_DATASTORE_DOESNOT_EXIST, then UNIX error 22): trace the EINVAL before the

@@ -69,6 +69,8 @@ x overlay/appos-cryptex-lowered.tar "$R/private/preboot/Cryptexes/App"
 
 # Shared cache where dyld looks without cryptex mounts: hard links (no extra space).
 dsc=private/preboot/Cryptexes/OS/System/Library/Caches/com.apple.dyld
+# the 24 MHz clock read without a kernel trap (sound needs 24 MHz); safe with any kernel
+sudo python3 "$TOOLS/tb24-patch.py" "$R/$dsc/dyld_shared_cache_arm64e.42"
 sudo mkdir -p "$R/System/Library/Caches/com.apple.dyld"
 for f in "$R/$dsc"/*; do
 	sudo ln -f "$f" "$R/System/Library/Caches/com.apple.dyld/${f##*/}"

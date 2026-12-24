@@ -18,6 +18,7 @@ files sit next to the code. Anything missing here is an oversight: please open a
 | HakiOS (the HakiOS authors) | relish-userland `*/camera`, `*/audio` | Camera and audio services | MIT |
 | [ios-flame](https://github.com/NWylynko/ios-flame) (dipa-studio) | relish-userland `*/flame`, `*/wland` | iOS tools, Wi-Fi daemon base | MIT |
 | ios-redfin `phone/hmetal/mesa/air` (Darwin on redwood contributors) | relish-gpu `src/compiler/air` | AIR (Metal bitcode) to NIR frontend, ported to Mesa 26.2 | MIT |
+| ios-redfin `phone/video` and kernel Venus driver (dipa-studio, Darwin on redwood contributors) | ProjectRelish `video/vtvenus`, relish-xnu-sm8150 `bsd/dev/sweet_venus.c` | Hardware video decoding and encoding | MIT |
 | [ios-topaz](https://github.com/MakrSas/ios-topaz), [hackios-xnu-kernel](https://github.com/oosexgang/hackios-xnu-kernel) (OOSEX GANG) | relish-userland `*/gpu`, `*/mesa` | EAGL on Mesa, Mesa build | MIT |
 | NativeMetal contributors (UniXNU's bridge) | relish-userland `*/metal2/bridge` | Metal → Vulkan bridge | MIT |
 | [metal2vulkan](https://github.com/steelbrain/metal2vulkan) | relish-userland `*/metal2/bridge/patches` (patches; fetched at build) | Metal on Vulkan | GPL-2.0-or-later OR LGPL-3.0-or-later |

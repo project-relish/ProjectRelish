@@ -52,10 +52,48 @@ modes show in System Settings > Displays (built, not yet tested on a monitor).
 
 **Display refresh and speed checks (on the phone, no rebuild):** `sysctl kern.sweet_fb_refresh` says whether the
 display timer is locked to the panel (hotdogg: ~89.6 Hz) and why not; `sysctl kern.sweet_fb_relock=1` measures again,
-or `=11148` sets the period in microseconds (respring after). Without the kernel's IOAudio2 stand-in (`sweetaudio=0`)
-iOS keeps the counter's own 19.2 MHz timebase so clock reads don't trap into the kernel (the HakiosAudio HAL plug-in is
-fine with either; `sweettb24=1` forces the old 24 MHz). `kern.sweet_gpu_spin_us` sets how long a GPU fence wait spins
+or `=11148` sets the period in microseconds (respring after). `kern.sweet_gpu_spin_us` sets how long a GPU fence wait spins
 before sleeping (default 0).
+
+**Clock and sound (iOS):** the counter runs at 19.2 MHz, Apple's audio code assumes 24 MHz, so the kernel presents 24 MHz
+(relish65+; `sweettb24=0` in the boot-args turns that off). `bash scripts/ios/tb24-install.sh PHONE_IP` (then reboot) patches
+the system's clock read so that it scales the counter itself instead of trapping; a newly built root has it already.
+`kern.sweet_tb_user` 1/0 switches it live. `bash scripts/ios/audio-check.sh PHONE_IP` while something plays checks the rate.
+`bash scripts/ios/safari-check.sh PHONE_IP` records why a video app hangs or stays black (logs, stacks, sound flow).
+`bash scripts/ios/lock-check.sh PHONE_IP` records locking and waking (kernel and system log).
+`bash scripts/ios/player-capture.sh PHONE_IP` captures what the lock screen's Now Playing player draws; `player-replay.sh PHONE_IP` replays it step by step
+and counts GPU hangs.
+`bash scripts/ios/control-center.sh PHONE_IP` measures Control Center's GPU time per pass and compares the driver's tile memory
+rules (relish-gpu 368+).
+(`sweetaudio=0` is only the old kernel audio device; sound comes from the HakiosAudio plug-in and `adspd`.)
+
+**After a panic or a sudden reboot:** `sysctl -n kern.sweet_log_prev` shows the previous boot's last 256 KiB of
+console log, panic text included (relish39+).
+
+**Hardware video (Venus, testing, by hand):** `sysctl kern.sweet_venus_step=4` powers the codec and starts its firmware,
+`=5` decodes `/var/tmp/venus-test.264` (raw Annex B H.264) and writes the first picture to
+`/var/tmp/venus-frame0.nv12`, `=3` shuts it down; `sysctl kern.sweet_venus_state` shows what happened.
+`tools/venus/nv12-to-ppm.py` turns the picture into a PPM. The firmware itself never goes in a repo.
+Programs reach the decoder through the kernel's `SweetVenus` IOKit service (relish35+); `tools/venus/venus-uc-test.c`
+(built by `scripts/ios/venus-uc-test-build.sh`) is the reference client. VideoToolbox uses it through `video/vtvenus`
+(ios-redfin's decoder plug-in, MIT): `scripts/ios/vtvenus-build.sh`, then `scripts/ios/vtvenus-install.sh PHONE_IP`.
+The hardware scaler (display writeback) is being brought up with `tools/mdp/mdpwb.c` (`scripts/ios/mdpwb-build.sh`;
+on the phone `mdpwb probe|on|test|off`, needs boot-arg sweetpmem=1). From relish45 the kernel does the same for the scaler
+stand-in's YUV -> BGRA requests (`bsd/dev/sweet_mdpwb.c`; `sysctl kern.sweet_mdpwb`).
+Video as a hardware display layer is being brought up with `tools/mdp/mdplayer.c` (`scripts/ios/mdplayer-build.sh`; on
+the phone `mdplayer probe|test`). From relish56 the kernel does it on iOS (`sysctl kern.sweet_fb_video`).
+From relish57 it scans the decoded picture at its full size, not CoreAnimation's smaller copy.
+Stutter: `sh scripts/ios/hitch.sh PHONE_IP` (relish58+) records late frames while you use the phone and reports what caused them.
+Sensors: `bash scripts/ios/slpid-install.sh PHONE_IP` (then reboot), `--log` shows when each came up, the Wi-Fi start and failed power votes (`kern.sweet_rpmh_diag`);
+`sh scripts/ios/motion-pull.sh PHONE_IP` records what iOS asks of them.
+Tap to wake: `bash scripts/ios/tapwake.sh PHONE_IP` (`--undo`; `--log` records tap and raise to wake).
+`sysctl kern.sweet_hid_motion_mute` (relish59+): motion services that send no events, a bit per slot.
+`sh scripts/ios/health-pull.sh PHONE_IP` fetches today's crash reports and the memory and storage counters.
+Home screen pages, widgets and the App Library stay built (`sbkeep`): `bash scripts/ios/sbkeep-install.sh PHONE_IP`; no boot image needed.
+Hardware encoding goes through VideoToolbox's encoder slot (`vtvenc`, installed by the same script; probe `vtenc_test`).
+Test clips with reference CRCs: `scripts/ios/venus-clips.sh` (needs ffmpeg; output in the gitignored `research/video/`).
+
+`bash scripts/commit-all.sh "MESSAGE"` commits every Relish repo at once (checks for files that must stay out first), `--push` pushes them.
 
 ## Contributing
 

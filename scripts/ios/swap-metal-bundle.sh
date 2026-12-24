@@ -16,6 +16,7 @@ python3 "$LOWER" "$T/NativeAdrenoMetal.bundle/NativeAdrenoMetal" "$T/NativeAdren
 echo "bundle: $MB ($(shasum -a 256 "$MB/NativeAdrenoMetal" | cut -c1-16))"
 stamp=$(date +%Y%m%d-%H%M%S)
 tar -C "$T" -cf - NativeAdrenoMetal.bundle | $SSH "set -e; E=/System/Library/Extensions; \
+	find /var/local -maxdepth 1 -name \"NativeAdrenoMetal.bundle.before-*\" -exec rm -rf {} + ; \
 	[ -d \$E/NativeAdrenoMetal.bundle ] && mv \$E/NativeAdrenoMetal.bundle /var/local/NativeAdrenoMetal.bundle.before-swap-$stamp; \
 	tar -C \$E -xf -; chown -R 0:0 \$E/NativeAdrenoMetal.bundle; \
 	find \$E/NativeAdrenoMetal.bundle -type d -exec chmod 0755 {} \; ; find \$E/NativeAdrenoMetal.bundle -type f -exec chmod 0644 {} \; ; \

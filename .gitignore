@@ -33,3 +33,10 @@ TRACKER_QUEUE.md
 local.conf
 /build/
 /out/
+
+/*.txt
+!/LICENSE.txt
+/*.log
+/ra[0-9]*/
+/scripts/outputs/
+.DS_Store
