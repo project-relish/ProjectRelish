@@ -6,7 +6,8 @@
 set -u
 [ $# -eq 1 ] || { sed -n 2,5p "$0"; exit 2; }
 cd "$(dirname "$0")/../.." || exit 1
-repos="ProjectRelish relish-gpu relish-userland relish-device-hotdogg relish-device-guacamole relish-xnu-sm8150 relish-shim project-relish.github.io"
+repos="ProjectRelish relish-gpu relish-userland relish-device-hotdogg relish-device-guacamole relish-device-hotdog relish-xnu-sm8150 relish-shim project-relish.github.io"
+r2=; for r in $repos; do if [ -e "$r/.git" ]; then r2="$r2 $r"; else echo "(skipping $r: no git repository there)"; fi; done; repos=$r2
 if [ "$1" = --push ]; then
 	for r in $repos; do echo "== $r ($(git -C "$r" branch --show-current))"; git -C "$r" push origin HEAD || exit 1; done
 	exit 0

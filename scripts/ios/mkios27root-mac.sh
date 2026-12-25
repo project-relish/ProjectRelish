@@ -23,6 +23,9 @@
 # Needs sudo (ownership). Writes nothing to the phone.
 set -euo pipefail
 TOOLS="$(cd "$(dirname "$0")" && pwd)"
+# Relish's layout: the userland sources and the PAC lowering are in the sibling repos (the old one: beside tools/)
+USRC=$TOOLS/../../../relish-userland/ios; [ -d "$USRC" ] || USRC=$TOOLS/../userland
+PAC=$TOOLS/../../../relish-shim/tools/pac; [ -d "$PAC" ] || PAC=$TOOLS/pac
 cd "${IOS27_RESEARCH:-$TOOLS/../research/ios27.2}"
 NAME=${ROOT_NAME:-ios27-root}
 # OUT_DIR=DIR (2026-12-07): put the images (sparseimage, .cdr / .apfs) there instead of next to the tars, e.g. on
@@ -198,7 +201,7 @@ echo "GPU: shader priming list installed"
 #   userland/out/HakiosAudio.driver                                  -> system HAL plugin; ADSP job only if TFA container exists
 X="$PWD/extras"
 XF=${EXTRAS_FW:-$X/fw}
-U=${USERLAND_OUT:-$TOOLS/../userland/out}
+U=${USERLAND_OUT:-$USRC/out}
 echo "firmware tree: $XF; userland: $U"
 jobs=()
 if [ -d "$XF/gpu" ]; then
@@ -324,7 +327,7 @@ if [ -f "$U/adspd" ] && [ -f "$U/tfa" ] && [ -f "$XF/modem-all/adsp.mdt" ]; then
 	if [ -f "$XF/modem-all/adspua.jsn" ]; then
 		sudo install -o 0 -g 0 -m 0644 "$XF/modem-all/adspua.jsn" "$local/fw/adsp/"
 	fi
-	sudo install -m 0644 "$TOOLS/../userland/adsp/adspd.boot" "$local/adspd.boot"
+	sudo install -m 0644 "$USRC/adsp/adspd.boot" "$local/adspd.boot"
 	if [ -f "$XF/tfa98xx.cnt" ]; then
 		sudo install -o 0 -g 0 -m 0644 "$XF/tfa98xx.cnt" "$local/fw/tfa98xx.cnt"
 		jobs+=(adspd)
@@ -348,7 +351,7 @@ if [ -f "$MB/NativeAdrenoMetal" ] && [ -f "$MB/libvulkan_freedreno.dylib" ]; the
 	# 2026-11-27: lower their PAC instructions (blraaz, retab, xpaci, ...) as the system's code was: the Kryo 485 has no
 	# FEAT_PAuth, so each one trapped into the kernel's emulation (sleh.c) -- every Metal/Vulkan call and return.
 	# NativeAdrenoMetal ~2,900 words, libvulkan_freedreno ~11,500. Settings scrolling 37-39 -> 55-57 fps. Idempotent.
-	sudo python3 "$TOOLS/pac/lower-macho.py" "$ext/NativeAdrenoMetal.bundle/NativeAdrenoMetal" \
+	sudo python3 "$PAC/lower-macho.py" "$ext/NativeAdrenoMetal.bundle/NativeAdrenoMetal" \
 		"$ext/NativeAdrenoMetal.bundle/libvulkan_freedreno.dylib"
 	sudo install -o 0 -g 0 -m 0644 /dev/null "$ext/NativeAdrenoMetal.publish"
 	echo "GPU: NativeAdrenoMetal.bundle from $MB ($(shasum -a 256 "$MB/NativeAdrenoMetal" | cut -c1-16))"
@@ -407,14 +410,14 @@ done
 # MobileGestalt answers (Bluetooth's WifiVendor, cellular, haptics, @2x layout): the cache only exists after the first
 # boot, so a boot job applies them whenever the cache is new (userland/jb/sweet-mgfix.sh).
 [ -f "$U/mgtool" ] || { echo "ERROR: no userland/out/mgtool: Bluetooth and cellular need it" >&2; exit 1; }
-sudo install -m 0755 "$TOOLS/../userland/jb/sweet-mgfix.sh" "$R/private/var/local/bin/sweet-mgfix"
+sudo install -m 0755 "$USRC/jb/sweet-mgfix.sh" "$R/private/var/local/bin/sweet-mgfix"
 jobs+=(mgfix)
 # GPS through the modem (userland/wland/gnss.c): on, with the engine lock lifted for our client.
 echo unlock=all | sudo tee "$R/private/var/local/gnss.on" >/dev/null
 # Landscape games (2026-12-08): the Metal plug-in turns CoreAnimation's landscape framebuffer into the portrait panel only
 # while /var/local/NativeAdrenoMetal.rotation exists (NativeBridgeMetalFrontend.mm rotatedSurfacePathEnabled); without it
 # a landscape app draws and touches wrong until the phone is turned a few times (the HFS root had the marker by hand).
-sudo touch "$R/private/var/local/NativeAdrenoMetal.rotation"
+sudo touch "$R/private/var/local/NativeAdrenoMetal.rotation" "$R/private/var/local/sweet-rotate-ccw"	# ccw: the direction (both phones)
 [ -f "$U/oslog" ] && jobs+=(bootlog)
 if [ ${#jobs[@]} -gt 0 ]; then
 sudo python3 - "$R/System/Library/xpc/launchd.plist" "${jobs[@]}" <<'PYEOF'

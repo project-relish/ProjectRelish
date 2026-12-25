@@ -1,15 +1,16 @@
 # Project Relish
 
-macOS 27 and iOS 27.2 on Snapdragon phones, with a native XNU kernel port. A hobby project, not affiliated with Apple
+iOS 27.2 and macOS 27 on Snapdragon phones, with a native XNU kernel port. A hobby project, not affiliated with Apple
 or OnePlus. Nothing here is for sale, and no Apple files are in these repositories: the build uses the Apple
 software you supply yourself.
 
 ## Devices
 
-| Device | Codename | SoC | macOS 27 | iOS 27.2 |
+| Device | Codename | SoC | iOS 27.2 | macOS 27 |
 |---|---|---|---|---|
-| OnePlus 7T Pro 5G McLaren | `hotdogg` | SM8150 (855+) | Boots to the desktop | see STATUS |
-| OnePlus 7 Pro | `guacamole` | SM8150 (855) | Boots to the desktop | see STATUS |
+| OnePlus 7T Pro 5G McLaren | `hotdogg` | SM8150 (855+) | see STATUS | Boots to the desktop |
+| OnePlus 7 Pro | `guacamole` | SM8150 (855) | Works, see STATUS | Works on the older port |
+| OnePlus 7T Pro (no 5G) | `hotdog` | SM8150 (855+) | Not tested: looking for a tester | Not yet |
 
 What works and what doesn't is on each phone's status page, listed in [STATUS.md](STATUS.md); what changed is in [CHANGELOG.md](CHANGELOG.md).
 
@@ -23,6 +24,7 @@ What works and what doesn't is on each phone's status page, listed in [STATUS.md
 | [relish-userland](https://github.com/project-relish/relish-userland) | Daemons and tools that run on the phone |
 | [relish-device-hotdogg](https://github.com/project-relish/relish-device-hotdogg) | OnePlus 7T Pro 5G McLaren config |
 | [relish-device-guacamole](https://github.com/project-relish/relish-device-guacamole) | OnePlus 7 Pro config |
+| [relish-device-hotdog](https://github.com/project-relish/relish-device-hotdog) | OnePlus 7T Pro config (not tested) |
 
 Every repo has `main` (tested) and `testing` (work in progress).
 
@@ -32,7 +34,7 @@ Clone all the repos next to each other, copy `local.conf.example` to `local.conf
 the inputs Relish never ships (Apple's KDK, your phone's stock boot image and firmware, ...). Then:
 
 ```
-./build.sh -device hotdogg -os macOS,iOS,Android -bootonly            # kernels + one boot image for all three
+./build.sh -device hotdogg -os iOS,macOS,Android -bootonly            # kernels + one boot image for all three
 ./build.sh -device hotdogg -os macOS -bootonly -nokernel               # boot-args / device tree / shim changes only
 ```
 

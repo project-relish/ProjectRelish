@@ -216,9 +216,20 @@
   Every compute step now waits for the ones before it. Found with `scripts/ios/player-capture.sh` (captures the player's GPU
   work) and `scripts/ios/player-replay.sh` (replays it with the driver's switches, counting hangs): the replayed
   frame hung within 3 frames before, 14 runs of 60 frames without a GPU reset after.
-- GPU driver (368, to test): iOS's own frame may use the GPU's tile memory. A guard for textures with missing rows took the
-  16 bytes of padding at the end of each row for missing rows, so the pass that puts the whole screen together (77-84% of the
-  compositor's GPU time) always went straight to main memory. `scripts/ios/control-center.sh IP` compares the rules.
+- GPU driver (369): iOS's own frame goes straight to main memory again. 368 had let it use the GPU's tile memory, on the guess
+  that a wrong guard kept it out; measured in Control Center (`scripts/ios/control-center.sh IP`) that cost 30 to 56% more GPU
+  time. The same recording puts Control Center at 7.5 ms of GPU a frame (15.2 at the 95th percentile; 11.1 is the 90 Hz budget).
+- OnePlus 7 Pro (guacamole) in the Relish build (relish67: iOS boots): `build.sh -device guacamole`, with an iOS root on its own partition
+  (`IOS_ROOT=partition`) and its own `local.guacamole.conf`; its device tree comes out identical to the last image that ran on it.
+  The kernel tells the phones apart (`bsd/dev/sweet_board.h`, `sysctl kern.sweet_board`): the video decoder's and the sensor
+  processor's memory were the 7T Pro 5G's addresses, which on the 7 Pro lie in the running modem's memory.
+  `relish-device-guacamole/ios/guacamole-setup.sh IP` installs the rest (to test): sensors with the phone's own calibration, hardware
+  video, raise and tap to wake, Wi-Fi, sound clock, GPU driver. macOS from its own partition builds too (`MACOS_ROOT=partition`, to test).
+- OnePlus 7 Pro on relish68: the sensors, hardware video, raise and tap to wake, and the GPU driver work as on the 7T Pro 5G. Rotation
+  works too: its older root had no `/var/local/NativeAdrenoMetal.rotation` / `sweet-rotate-ccw`; the setup now makes them.
+- wland (to test): every phone has its own Wi-Fi address, made from its chip's serial number (`wland/wifimac.h`). All had the same one, so
+  two phones on one network got the same IP address. `/var/local/wifi-mac` overrides it. The Bluetooth address differs per model.
+- OnePlus 7T Pro without 5G (hotdog): first support files, on the 7 Pro's settings; not tested, looking for a tester.
 - relish58 (works): slow-frame recorder (`bsd/dev/sweet_hitch.c`, `sysctl kern.sweet_hitch`, off by default). While on, every
   thread switch and wakeup goes into a ring per CPU; when a frame comes 25 ms or more after the one before, the kernel works
   out what ran, what waited for a CPU, a lock or a message, and who woke it, with the stacks of SpringBoard, backboardd and

@@ -3,7 +3,7 @@
 #
 #   ./build.sh -device hotdogg -os macOS,iOS,Android -bootonly [-nokernel] [-console] [-ram 12g] [-gpuum] [-name v1]
 #
-#   -device NAME   a manifest in manifests/ (hotdogg, guacamole)
+#   -device NAME   a manifest in manifests/ (hotdogg, guacamole, hotdog)
 #   -os LIST       any of macOS, iOS, Android (comma separated): one boot image with a menu entry for each;
 #                  auto = ask the phone (not yet)
 #   -bootonly      kernel(s) + payload(s) + boot image, no OS roots
@@ -15,7 +15,8 @@
 #                  come from system RAM (device tree, as sweetgpuum=2 would); the pool keeps only its low ranges
 #   -name vN       image version name (default: date-time)
 #
-# Your own inputs (Apple KDK, stock boot image, phone firmware...) are set in local.conf (see local.conf.example).
+# Your own inputs (Apple KDK, stock boot image, phone firmware...) are set in local.conf (see local.conf.example);
+# local.DEVICE.conf, when there is one, is read after it: what differs for that phone (its boot image, firmware, output).
 # The repos are cloned next to each other: ../relish-xnu-sm8150, ../relish-shim, ../relish-device-<device>, ...
 # Builds go to ../build, images to ../out (RELISH_BUILD, RELISH_OUT in local.conf). Writes nothing to the phone.
 #
@@ -52,6 +53,7 @@ M=$here/manifests/$DEV.conf
 . "$M"
 [ -f "$here/local.conf" ] || die "no local.conf: copy local.conf.example to local.conf and set the paths to your files"
 . "$here/local.conf"
+[ ! -f "$here/local.$DEV.conf" ] || . "$here/local.$DEV.conf"
 VNAME=${VNAME:-$(date +%Y%m%d-%H%M)}   # not NAME: the manifest sets NAME (the phone's name)
 BUILD=${RELISH_BUILD:-$top/build}; OUT=${RELISH_OUT:-$top/out}
 XNU=$top/$KERNEL_REPO; SHIMR=$top/relish-shim; DEVR=$top/$DEVICE_REPO
@@ -117,8 +119,17 @@ PY
 }
 
 # ---------------------------------------------------------------- macOS payload + boot image
+# MACOS_ROOT (manifest), as IOS_ROOT below: file (APFS on userdata, the default) or partition (ufsroot= in the boot-args).
+# MACOS_KEXTS_REPO: the repo whose macos/kexts to use (default DEVICE_REPO).
 macos_boot() {
-	need KDK MACOS_MAP RELISH_RESEARCH RELISH_DTB
+	need KDK RELISH_RESEARCH RELISH_DTB
+	local map=() KX=$top/${MACOS_KEXTS_REPO:-$DEVICE_REPO}/macos/kexts
+	[ -d "$KX" ] || die "no kext lists at $KX"
+	if [ "${MACOS_ROOT:-file}" = partition ]; then
+		grep -q "ufsroot=userdata" "$DEVR/$MACOS_BOOTARGS" && die "$DEV: MACOS_ROOT=partition, but $MACOS_BOOTARGS says ufsroot=userdata"
+	else
+		need MACOS_MAP; map=(--rootfile-map "$MACOS_MAP")
+	fi
 	local w=$BUILD/$DEV-macos-$VNAME
 	rm -rf "$w"; mkdir -p "$w"
 
@@ -126,12 +137,12 @@ macos_boot() {
 	export SWEETKEXTS=$w/kexts            # kext lists name them as $SWEETKEXTS/NAME.kext
 	mkdir -p "$SWEETKEXTS"
 	for k in $MACOS_KEXTS_BUILD; do
-		XNU=$XNU XNU_EXPORT_HDRS=$KOBJ/EXPORT_HDRS bash "$DEVR/macos/kexts/$k/build.sh" "$SWEETKEXTS"
+		XNU=$XNU XNU_EXPORT_HDRS=$KOBJ/EXPORT_HDRS bash "$KX/$k/build.sh" "$SWEETKEXTS"
 	done
 
 	step "prelink the KDK's kexts into the kernel ($MACOS_KEXT_LIST)"
-	python3 "$SHIMR/tools/kext-prelink.py" --kernel "$KS" --kdk "$KDK" --kexts "$DEVR/macos/kexts/$MACOS_KEXT_LIST" \
-		--patches "$DEVR/macos/kexts/patches.txt" --lower-script "$SHIMR/tools/pac/lower-macho.py" --outdir "$w/prelink"
+	python3 "$SHIMR/tools/kext-prelink.py" --kernel "$KS" --kdk "$KDK" --kexts "$KX/$MACOS_KEXT_LIST" \
+		--patches "$KX/patches.txt" --lower-script "$SHIMR/tools/pac/lower-macho.py" --outdir "$w/prelink"
 	local pk=$w/prelink/mach.development.sweet.kexts
 	[ -f "$pk" ] || die "the prelink made no kernel in $w/prelink"
 
@@ -140,7 +151,7 @@ macos_boot() {
 	local umflag=; [ "$GPUUM" = 0 ] || umflag=--gpuum
 	# shellcheck disable=SC2086
 	RELISH_RESEARCH=$RELISH_RESEARCH RELISH_DTB=$RELISH_DTB \
-		python3 "$SHIMR/tools/mkadt.py" "$w/macos.adt" $MACOS_ADT_FLAGS $ramflag $umflag --rootfile-map "$MACOS_MAP"
+		python3 "$SHIMR/tools/mkadt.py" "$w/macos.adt" $MACOS_ADT_FLAGS $ramflag $umflag ${map[@]+"${map[@]}"}
 	python3 "$SHIMR/tools/adt-set-socname.py" "$w/macos.adt" "$SOC_NAME"
 
 	step "boot-args"
@@ -187,24 +198,33 @@ ios_kernel() {
 	shasum -a 256 "$IK"
 }
 
-# ---------------------------------------------------------------- iOS payload (APFS root file on userdata)
+# ---------------------------------------------------------------- iOS payload
+# IOS_ROOT (manifest): file = an APFS root file on userdata (default); partition = an HFS+ root on its own partition
+# (the boot-args' ufsroot=): no extent map, and no APFS to prelink.
 ios_boot() {
-	need IOS_MAP IOS_APFS_RESEARCH RELISH_RESEARCH RELISH_DTB
-	local w=$BUILD/$DEV-ios-$VNAME
-	rm -rf "$w"; mkdir -p "$w"
+	need RELISH_RESEARCH RELISH_DTB
+	local w=$BUILD/$DEV-ios-$VNAME pk map=()
+	rm -rf "$w"; mkdir -p "$w/prelink"
+	if [ "${IOS_ROOT:-file}" = partition ]; then
+		grep -q "ufsroot=userdata" "$DEVR/$IOS_BOOTARGS" && die "$DEV: IOS_ROOT=partition, but $IOS_BOOTARGS says ufsroot=userdata"
+		pk=$IK
+	else
+	need IOS_MAP IOS_APFS_RESEARCH
+	map=(--rootfile-map "$IOS_MAP")
 	step "iOS: APFS + corecrypto prelink (from iOS 27.2's own kernelcache, $IOS_APFS_RESEARCH)"
 	python3 "$here/scripts/ios/apfs-prelink.py" --kernel "$IK" --symbols "$IK" \
 		--kernelcache "$IOS_APFS_RESEARCH/24B119__iPhone15,2/kernelcache.release.iPhone15,2" \
 		--research "$IOS_APFS_RESEARCH" --outdir "$w/prelink" --lower-script "$SHIMR/tools/pac/lower-macho.py"
-	local pk=$w/prelink/mach.development.sweet.apfstest
+	pk=$w/prelink/mach.development.sweet.apfstest
 	[ -f "$pk" ] || die "the iOS prelink made no kernel in $w/prelink"
+	fi
 
 	step "iOS device tree"
 	local ramflag=; [ -z "$RAM" ] || ramflag="--ram $RAM"
 	local umflag=; [ "$GPUUM" = 0 ] || umflag=--gpuum
 	# shellcheck disable=SC2086
 	RELISH_RESEARCH=$RELISH_RESEARCH RELISH_DTB=$RELISH_DTB \
-		python3 "$SHIMR/tools/mkadt.py" "$w/ios.adt" $IOS_ADT_FLAGS $ramflag $umflag --rootfile-map "$IOS_MAP"
+		python3 "$SHIMR/tools/mkadt.py" "$w/ios.adt" $IOS_ADT_FLAGS $ramflag $umflag ${map[@]+"${map[@]}"}
 
 	step "iOS boot-args"
 	local args
@@ -215,8 +235,9 @@ ios_boot() {
 	echo "boot-args (${#args} bytes): $args"
 
 	step "iOS payload"
-	python3 "$SHIMR/tools/mkpayload.py" "$pk" "$w/ios.adt" "$w/payload-ios.bin" --cmdline "$args" \
-		--extra-segments "$w/prelink/extra-segments.json"
+	local extra=()
+	[ "${IOS_ROOT:-file}" = partition ] || extra=(--extra-segments "$w/prelink/extra-segments.json")
+	python3 "$SHIMR/tools/mkpayload.py" "$pk" "$w/ios.adt" "$w/payload-ios.bin" --cmdline "$args" ${extra[@]+"${extra[@]}"}
 	PAYLOADS="ios=$w/payload-ios.bin $PAYLOADS"     # iOS first, like the menu
 }
 
@@ -285,7 +306,8 @@ pack
 
 step "flash"
 cat <<EOF
-ssh guacmac rebootbl
+# $NAME only: the boot menu of this image refuses to run on another phone
+# into the bootloader: ssh guac rebootbl (iOS), ssh guacmac rebootbl (macOS), or hold the volume keys + power
 fastboot flash $BOOT_SLOT $IMG
 fastboot reboot
 EOF

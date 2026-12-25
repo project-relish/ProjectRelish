@@ -2,29 +2,30 @@
 
 ✅ works · 🟡 partly or not tested · ❌ not yet
 
-Snapdragon 855, Adreno 640, 8 GB. **Moving over to Project Relish.** This list describes the older port,
-[ios-guacamole](https://github.com/coreycusick/ios-guacamole), as of 2026-11-18; Relish's own build is not tested on this
-phone yet. Device repo: [relish-device-guacamole](https://github.com/project-relish/relish-device-guacamole).
-[All devices](../../STATUS.md)
+Snapdragon 855, Adreno 640, 8 GB. Device repo:
+[relish-device-guacamole](https://github.com/project-relish/relish-device-guacamole). [All devices](../../STATUS.md)
 
-## iOS 27.2 (the older port)
+Updated 2026-12-24, on Relish's own kernel (relish68).
+
+## iOS 27.2
 
 | Area | | Notes |
 |---|---|---|
 | Boot to lock and home screen | ✅ | Passcode works |
-| Touch, brightness, Night Shift | ✅ | |
-| Wi-Fi | ✅ | Joins known networks by itself |
-| Bluetooth | ✅ | Bluetooth audio plays |
+| Touch, rotation, brightness, Night Shift | ✅ | |
+| Metal / GPU | ✅ | Own driver (relish-gpu), as on the 7T Pro 5G |
+| Wi-Fi, Bluetooth | ✅ | |
 | Sound, haptics | ✅ | Speaker. Microphone not confirmed |
+| Hardware video | ✅ | H.264 and HEVC |
+| Sensors | ✅ | Compass, level, raise to wake, tap to wake |
 | Location | ✅ | From Wi-Fi and the modem's GPS (about 100 m indoors) |
 | Cameras | 🟡 | Main and pop-up front camera take photos; the preview is not smooth; no ultra-wide or telephoto |
-| Metal / GPU | 🟡 | About 30-40 fps while scrolling; few games tested |
-| Video | 🟡 | Plays in Safari and from files |
 | Memory | 🟡 | iOS gets about 5 of the 8 GB, the GPU about 2 |
+| Root on APFS | 🟡 | Not tested; it runs from HFS+ partitions |
 | Cellular | ❌ | No calls, SMS or data |
-| Most sensors, NFC | ❌ | |
+| NFC | ❌ | |
 | System sleep | ❌ | The screen turns off, the phone does not suspend |
 
 ## macOS 27.2
 
-Not brought up in Project Relish on this phone yet.
+Works on the older port. Relish's own build includes it since relish68 (2026-12-24) and is being tested. An APFS root is not tested yet.

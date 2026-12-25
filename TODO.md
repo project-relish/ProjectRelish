@@ -37,10 +37,13 @@ Updated 2026-12-10. Phone notes and this file are the same list; this file wins.
   Then macOS: `tb24-patch.py` on its `dyld_shared_cache_arm64e.01` (checked: it matches), installed as `macos27-dsc-ls-install.sh`
   does, and its sound (HakiosAudio + adspd, `relish-userland/macos/macos/audio-install.sh`; adspd there lacks iOS's newer locks).
   Known 19.2 MHz trap from redfin (CMCapture's capture-audio gap check) should be gone with 24 MHz.
-- **iOS Control Center is GPU-bound** (2026-12-19): ~10 ms GPU median, 18 ms p95 at the top clock (675 MHz), 64 render
-  passes a frame; sysmem doubled it (bandwidth-bound: GMEM stays). 2026-12-24: the frame itself never was
-  in GMEM (a wrong guard), fixed in GPU driver 368, to test with `scripts/ios/control-center.sh IP`. Then: the glass shader
-  (~0.33 ms for each small module). Also: make `kern.sweet_gpu_spin_us` default 0 in the next kernel (tested live: fence wait 9.9% -> 2.8%).
+- **iOS Control Center:** 7.5 ms of GPU a frame in the middle, 12.6 at the 90th and 15.2 at the 95th percentile (2026-12-24,
+  research/control/1224-1149); 90 Hz needs 11.1. Tile memory for the frame is slower (driver 368, off in 369). Every glass module
+  makes about 7 small passes of its own and draws into the frame twice; ~44 passes a frame in the middle, over 100 in the
+  worst ones. Next: `scripts/ios/hitch.sh` while opening it (is the rest the CPU?), then fewer or merged glass passes.
+- **OnePlus 7 Pro (guacamole):** relish68 runs iOS with the sensors, rotation, video, wake and GPU driver (2026-12-24). To test: an APFS root,
+  macOS from Relish's build.
+- **OnePlus 7T Pro (hotdog):** find a tester (relish-device-hotdog/tools/hotdog-info.sh).
 - **Safari takes ~10 s to open.** Not the display path (that costs ms per frame). Suspects, in order: UFS read speed
   (unmeasured; UFS 3.0 should do 1000+ MB/s), the clock traps above, launch work landing on the saturated A55s
   (`kern.sweet_sched_qos`), first-launch shader compiles (WebKit.GPU 100-500 ms commits; cached from the second launch
@@ -246,7 +249,7 @@ Order: UFS first (testing), then the rest below. Reasoning is in the 2026-12-21 
      no Wi-Fi (`sweetwifid=0`), no dock/DP (`sweetfb_dp=0`), real/fake battery (`sweetbattery=`), CPU count
    - Build GUI later: a front-end over build.sh (device, OSes, options, menu pictures → runs build.sh, shows the
      flash commands); build.sh stays the engine
-3. Move guacamole's files from ios-guacamole into relish-device-guacamole
+3. guacamole's files moved to relish-device-guacamole (2026-12-24); left there: the camera and root build notes in NOTES.md
 4. Merge relish-userland `ios/` + `macos/` on testing
 5. Dock after every reboot (until hot-plug): scp dpaux to /tmp, then `/tmp/dpaux dock nopause notpg`
 

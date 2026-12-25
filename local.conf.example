@@ -28,3 +28,5 @@ IOS_APFS_RESEARCH=/path/to/research/ios27.2/apfs-prelink
 # Optional: where builds and images go (default ../build and ../out next to the repos)
 #RELISH_BUILD=
 #RELISH_OUT=
+# Another phone's own files go in local.DEVICE.conf (read after this file; git-ignored), for example local.guacamole.conf with
+# STOCK_BOOT, SHIM_IMAGE, RELISH_RESEARCH, RELISH_DTB and RELISH_OUT for the OnePlus 7 Pro.

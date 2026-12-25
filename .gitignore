@@ -40,3 +40,5 @@ local.conf
 /ra[0-9]*/
 /scripts/outputs/
 .DS_Store
+# a phone's own paths (build.sh reads local.DEVICE.conf after local.conf)
+local.*.conf

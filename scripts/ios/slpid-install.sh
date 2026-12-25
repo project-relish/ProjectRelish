@@ -41,5 +41,5 @@ for b in wland adspd slpid; do
 	want=$(cksum < "$W/$b"); got=$($P "cksum < /var/local/bin/$b.new" </dev/null)
 	[ "$want" = "$got" ] || { echo "$b did not arrive whole ($got, not $want): nothing changed"; exit 1; }
 done
-$P 'cd /var/local/bin && for b in wland adspd slpid; do cp -p $b $b.prev && mv $b.new $b || exit 1; done; sync; ls -l wland adspd slpid' </dev/null
+$P 'cd /var/local/bin && for b in wland adspd slpid; do { [ ! -f $b ] || cp -p $b $b.prev; } && mv $b.new $b || exit 1; done; sync; ls -l wland adspd slpid' </dev/null
 echo "== installed: it runs from the next boot"
