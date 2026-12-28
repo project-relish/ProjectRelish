@@ -61,6 +61,9 @@ before sleeping (default 0).
 (relish65+; `sweettb24=0` in the boot-args turns that off). `bash scripts/ios/tb24-install.sh PHONE_IP` (then reboot) patches
 the system's clock read so that it scales the counter itself instead of trapping; a newly built root has it already.
 `kern.sweet_tb_user` 1/0 switches it live. `bash scripts/ios/audio-check.sh PHONE_IP` while something plays checks the rate.
+`bash scripts/ios/camera-install.sh PHONE_IP` (then reboot) installs the cameras in iOS; `--check` shows what they said. `camera-lens-test.sh PHONE_IP` takes a picture with the ultra-wide and the telephoto by themselves.
+`bash scripts/ios/signd-install.sh --check`, then with `PHONE_IP`, then `PHONE_IP --test Stocks` or `AppStore` or `Siri`: signed requests for Stocks
+(works), the Weather widget and looking around in the App Store (its pages load; no sign-in or downloads), and Siri's login to its server (works; see `relish-userland/ios/signd`; needs `brew install go cmake`).
 `bash scripts/ios/safari-check.sh PHONE_IP` records why a video app hangs or stays black (logs, stacks, sound flow).
 `bash scripts/ios/lock-check.sh PHONE_IP` records locking and waking (kernel and system log).
 `bash scripts/ios/player-capture.sh PHONE_IP` captures what the lock screen's Now Playing player draws; `player-replay.sh PHONE_IP` replays it step by step
@@ -86,6 +89,15 @@ Video as a hardware display layer is being brought up with `tools/mdp/mdplayer.c
 the phone `mdplayer probe|test`). From relish56 the kernel does it on iOS (`sysctl kern.sweet_fb_video`).
 From relish57 it scans the decoded picture at its full size, not CoreAnimation's smaller copy.
 Stutter: `sh scripts/ios/hitch.sh PHONE_IP` (relish58+) records late frames while you use the phone and reports what caused them.
+
+`bash scripts/ios/helpers-install.sh PHONE_IP` builds and installs the Wi-Fi, sound, sensor, Bluetooth and brightness programs (from the next boot).
+
+`bash scripts/ios/app-install.sh PHONE_IP` installs the Relish app (relish96+): resolution, refresh rate, speed and battery settings on the Home Screen, after the next restart.
+
+Battery use with the display off: `bash scripts/ios/sleep-test.sh PHONE_IP` (relish95+), then unplug and lock the phone for 8 minutes; `--log` shows the result.
+Flashlight (works on the 7T Pro 5G): `bash scripts/ios/flashlight-install.sh PHONE_IP` lights the LEDs, installs it and asks for a respring; `--check` says what each side did.
+Microphone (works on the 7T Pro 5G; run it once without an option first): `bash scripts/ios/mic-test.sh PHONE_IP` installs and tests it, `--again` only tests, `--apps` installs it and records the way apps do, `--check` after recording in an app.
+
 Sensors: `bash scripts/ios/slpid-install.sh PHONE_IP` (then reboot), `--log` shows when each came up, the Wi-Fi start and failed power votes (`kern.sweet_rpmh_diag`);
 `sh scripts/ios/motion-pull.sh PHONE_IP` records what iOS asks of them.
 Tap to wake: `bash scripts/ios/tapwake.sh PHONE_IP` (`--undo`; `--log` records tap and raise to wake).
@@ -118,3 +130,11 @@ software, firmware or images: you download Apple's software yourself, under your
 terms, and build on your own machine. Never sell a phone running it. Things this project will not do: bypass
 FairPlay or App Store encryption, spoof Apple device identity or attestation, or emulate the Secure Enclave towards
 Apple's servers.
+
+One thing comes near that line, so here is exactly what it does. Stocks, News, Weather and the App Store sign their requests to Apple with code
+of Apple's that does not run on these phones. The optional `relish-signd` runs Apple's own Mac version of that code on the phone
+to make the signature. It calls itself Relish, uses a made-up hardware ID that is the same on every Relish phone and blank serial
+numbers, uses no Apple Account and decrypts nothing. If Apple refuses it, it stops. Online Siri needs one step more: a
+login to Apple's Siri server, made with the same code. It names no hardware at all. No attestation is faked, and no serial number of
+a real device is used. Apple's files are downloaded from Apple by whoever
+builds it and are in no repository.

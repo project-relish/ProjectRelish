@@ -28,6 +28,22 @@ JOBS = {
         'KeepAlive': False, 'EnvironmentVariables': {'SLPID_BOOT': '15'}, 'POSIXSpawnType': 'Interactive',
         'StandardOutPath': '/var/local/slpid.out', 'StandardErrorPath': '/var/local/slpid.out',
         'JetsamProperties': {'JetsamPriority': 190, 'JetsamMemoryLimit': -1}}),
+    # 2026-12-26: the flashlight (relish-userland/ios/jb/torchd.c; flashlight-install.sh)
+    'torchd': ('/System/Library/LaunchDaemons/com.relish.torchd.plist', {
+        'Label': 'com.relish.torchd', 'ProgramArguments': ['/var/local/bin/torchd', 'serve'], 'RunAtLoad': True,
+        'KeepAlive': True, 'ThrottleInterval': 10, 'POSIXSpawnType': 'Interactive',
+        'StandardOutPath': '/var/local/torchd.out', 'StandardErrorPath': '/var/local/torchd.out'}),
+    # 2026-12-27: the root half of the Relish app (relish-userland/ios/settings; app-install.sh)
+    'settingsd': ('/System/Library/LaunchDaemons/org.relish.settingsd.plist', {
+        'Label': 'org.relish.settingsd', 'ProgramArguments': ['/var/local/bin/relish-settingsd', 'serve'], 'RunAtLoad': True,
+        'KeepAlive': True, 'ThrottleInterval': 10, 'POSIXSpawnType': 'Interactive',
+        'StandardOutPath': '/var/local/relish-settingsd.out', 'StandardErrorPath': '/var/local/relish-settingsd.out'}),
+    # 2026-12-25: signatures for Stocks and the Weather widget (relish-userland/ios/signd; signd-install.sh)
+    'signd': ('/System/Library/LaunchDaemons/org.relish.signd.plist', {
+        'Label': 'org.relish.signd', 'RunAtLoad': True, 'KeepAlive': True, 'POSIXSpawnType': 'Interactive',
+        'ProgramArguments': ['/var/local/bin/relish-signd', '-home', '/var/local/signd', '-roots', '/var/local/signd/roots.pem'],
+        'StandardOutPath': '/var/local/signd/log', 'StandardErrorPath': '/var/local/signd/log',
+        'JetsamProperties': {'JetsamPriority': 100, 'JetsamMemoryLimit': -1}}),
     # the unified log of the first 240 s of every boot (mkios27root-mac.sh's job): wifid's auto-join decisions
     'bootlog': ('/System/Library/LaunchDaemons/com.sweet.bootlog.plist', {
         'Label': 'com.sweet.bootlog', 'RunAtLoad': True, 'KeepAlive': False, 'POSIXSpawnType': 'Interactive',

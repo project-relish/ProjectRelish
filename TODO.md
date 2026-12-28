@@ -28,7 +28,18 @@ Updated 2026-12-10. Phone notes and this file are the same list; this file wins.
   Fallback if something hardcodes 24 MHz: patch mach_absolute_time in the shared cache to scale in userland. Could
   ride along with relish20 (boot-args only, no kernel code).
   2026-12-24: the fallback above is what was done, see the next item.
-- **Liquid Glass flicker (iOS, reported 2026-12-24 on relish65):** open; whether it is older than relish65 is not known.
+- **Liquid Glass flicker (iOS, reported 2026-12-24 on relish65; paused 2026-12-28):** 2026-12-28: after Minecraft the glass loses its frosted fill (the outline stays, plain blur works), for good: sleep and time do not
+  bring it back, a respring does, so it is kept in backboardd or SpringBoard. Worse at larger sizes. Recorded 1228-0648: the blurred background
+  the App Library's glass reads is right, no reused texture is read before it is cleared (3,688 checked), no NaN, no GPU reset. The same draws give the same picture on the Mac's GPU and the phone (`glass-replay.sh`), frosted. Load alone makes the glass clear, and it was
+  back when the recording stopped. 397's log (log-1228-0719): in the App Library, while it looked wrong, every frame had the fill drawn over the folders, on both screen buffers: so
+  the fill draws but reads or gives the wrong thing. 398 (texture numbers never reused) did not fix it. 399 (textures marked aliasable for ever by address) did not either. 399's log: the fill's blurred background is drawn anew, 1-3 encoders before. 400 logs the fill's uniforms and the colours it leaves (`scripts/ios/glass-log.sh`).
+  **2026-12-28: the trigger is landscape**, not Minecraft or load: Safari turned sideways once is enough. backboardd then draws into 2868x1320 images of its own (`rotatedTextureOnSurface`,
+  the frontend) and turns them onto the screen; back upright it draws into the screen's surfaces again, with the same passes, and the glass stays clear. 400's log (log-1228-0824): iOS sends the same
+  settings before and after; the fills that read the shape from an image (`glass_background_cr`) come out 8-9 levels darker after landscape, those that compute it (`glass_background_sdf_cr`) stay
+  right. So it is the driver. The recorded inputs replay right in a fresh process. `scripts/ios/glass-probe.sh` (probe-1228-0829): not the culling, skipped
+  re-binds, passes overlapping, GMEM, the texture pool or the parked heap textures. Two fills with identical settings came out one wrong, one right. Next: 401, the pictures themselves.
+- **Memory with Minecraft (2026-12-28, 10 GB):** free memory went from 61 % to 21 % in about a minute, and the processes `ps` lists do not add up to it. relish-gpu 398's log: backboardd 3336 MB of GPU buffers 17 s after a respring. 399 limits both places that kept them: 1.0-1.3 GB, 44 % free with Minecraft open.
+  Before: open; whether it is older than relish65 is not known.
   Intermittent; not seen in the first minutes on driver 367 (its GPU resets, now fixed, dropped backboardd's frames). When it
   comes back: `ssh guac sysctl -n kern.sweet_gpu_stuck` right away (resets went up or not).
 - **YouTube app opens slowly** (always has, 2026-12-24): its own requests end within 3 s and it already decodes a video behind the
@@ -41,8 +52,37 @@ Updated 2026-12-10. Phone notes and this file are the same list; this file wins.
   research/control/1224-1149); 90 Hz needs 11.1. Tile memory for the frame is slower (driver 368, off in 369). Every glass module
   makes about 7 small passes of its own and draws into the frame twice; ~44 passes a frame in the middle, over 100 in the
   worst ones. Next: `scripts/ios/hitch.sh` while opening it (is the rest the CPU?), then fewer or merged glass passes.
+- **Stocks works (2026-12-25)** with relish-signd (relish-userland/ios/signd, `scripts/ios/signd-install.sh`): Apple accepts the name Relish.
+  App Store pages load too (browsing only). 429s from Apple: 11 of 17 requests, 2 of 7 with one store token kept, then 1 with real
+  retries (1, 2, 4 s), and that page loaded. "Get" asks for an Apple Account: downloads stay out of scope (FairPlay). Also there: its pictures are
+  HEIC and all black (as every HEIC): our VideoToolbox plug-in has no tile functions. The decoder part is written and tested, parked in
+  research/heic (NOTE.md says what is left). mediaplaybackd dies at streamed videos (app previews): it waits for ever for a FairPlay service's
+  answer (PKDGetSystemCPC); find out which one, then let it fail at once. amsengagementd is not
+  running (harmless so far). Weather widget: to confirm by eye. amsaccountsd is left out on purpose (it signs people in).
+- **Online Siri works (2026-12-25)** with relish-signd: Apple's server takes a login that names no hardware ID and signs nothing
+  (InvalidFingerprint with ours, from zerotistic.blog's write-up). By voice too (2026-12-26). Open: Siri's voice files; does the
+  login renew by itself after its three days; the 7 Pro. Before a push: does this part belong in the public repo (the write-up's author kept his
+  code back because of Apple)?
+- **Microphone:** relish-userland/ios/adsp/mic.h; captures on the 7T Pro 5G (analog 1, 3, 4). Voice Memos and Siri work (2026-12-26). Open: sound in videos, calls in apps; the gain (12 dB, OnePlus's is 18) is not judged with speech yet: the test recordings were taps on the back of the phone, which clip at either; the first 0.2 to 0.35 s of a recording are silent while it starts; a new root has to get `/var/local/mic.enable` (it holds the input: 8 on the 7T Pro 5G);
+  the 7 Pro (same codec, which input is its main microphone is not checked); the roots' daemon and plug-in; macOS; more than one microphone (analog 1 and 4 are there too).
+- **Flashlight:** works on the 7T Pro 5G (2026-12-26, brightness fine as it is). Open: the 7 Pro, and flash with photos (the strobe).
+- **Cameras:** main and front work on the 7T Pro 5G; preview on the GPU at 30 frames a second (GPU driver 374); relish70: is the stabilizer what blurs the main camera (the log's "stabilizer:" lines)? relish69 moves the real focus motor (LC898217XC on this phone), to confirm by eye (tap, hold, by itself) and on the 7 Pro; make the search faster (75 to 123 frames, 2.5 to 4 s; Android's uses the phase-detection pixels), then faster focus from the sensor's phase-detection pixels. Then exposure where one taps (AEWindowParams is not taken yet), and the 7 Pro's roots without the camera job.
+  GPU driver: gather offsets, more storage formats and more than 16 textures a shader, which Apple's photo processing asks for
+  (metal/src/lib.rs); cameracaptured built about 1400 pipelines at each start for nothing, 1.3 GB in the end: stopped 2026-12-26 (capture_hooks.c, file_exists), 310 MB now. Then HEIC photos; video recording.
+- **Ultra-wide and telephoto (2026-12-26):** both work on relish78 in `camera-lens-test.sh` (colours, focus, the same way up).
+  To test: the telephoto by zoom in Camera (how long the picture stands still at the change, how well the two views line up: TELE_ZOOM 2.19),
+  both as cameras of their own in other apps. The Camera app's 0.5x (2026-12-26, lenses ran, a freeze at the change fixed and to test): "Back Triple Camera" as a second
+  name for our back stream (`capture_hooks.c`, combined_sources). To test: 0.5x, 1x and 3x show up and change lenses, how long the picture stands still at each, how well the ultra-wide
+  lines up with the main camera at 1x (ULTRA_ZOOM 1.63), photos at each, the front camera. Portrait still wants "Back Dual Camera", which is not offered.
+  Back to the main camera took 705 ms (the others 134 and 187), 309 of it its stabilizer's program: relish79 leaves that running meanwhile (to test: "still running" in the kernel's
+  lines). Most of what is left is the sensor's 2800 start-up writes, 286 ms: many are in a row and could go together.
+  The telephoto's own stabilizer gets power but no program.
+- **Focus pixels (2026-12-26, relish80):** they work (a line of 0.975, 0.030 pixels a step). To test: focuses of 10 to 25 frames, and the log's "usually N off" (steps
+  between where they sent the lens and the sharpest place: under 6 and the fine check is left out). What is learned is in `/var/tmp/sweetcam.pd` on the phone. After that: the telephoto and the front camera (their module files say whether
+  they have such pixels), the 7 Pro (the same sensor), macOS (its ISP.mediacapture does not read them yet).
 - **OnePlus 7 Pro (guacamole):** relish68 runs iOS with the sensors, rotation, video, wake and GPU driver (2026-12-24). To test: an APFS root,
-  macOS from Relish's build.
+  macOS from Relish's build, and everything since relish68 (2026-12-28): the driver (396 or newer) goes in first without a respring, then the kernel with
+  `--unified`, then the helpers, camera, flashlight, microphone, signd and the Relish app (`scripts/ios/*-install.sh`).
 - **OnePlus 7T Pro (hotdog):** find a tester (relish-device-hotdog/tools/hotdog-info.sh).
 - **Safari takes ~10 s to open.** Not the display path (that costs ms per frame). Suspects, in order: UFS read speed
   (unmeasured; UFS 3.0 should do 1000+ MB/s), the clock traps above, launch work landing on the saturated A55s
@@ -254,6 +294,12 @@ Order: UFS first (testing), then the rest below. Reasoning is in the 2026-12-21 
 5. Dock after every reboot (until hot-plug): scp dpaux to /tmp, then `/tmp/dpaux dock nopause notpg`
 
 ## Bugs
+- **iOS: Geometry Dash is black, Minecraft's title screen does not show, both flicker** (since relish-gpu 384). Cause found 2026-12-26: vertex
+  shaders whose position is not their first output lost it when the GPU sorts triangles into tiles. Fixed in relish-gpu 390; both games work (2026-12-26).
+- **metal2vulkan, what is left** (2026-12-26, on the phone with 394: 2 pipelines of backboardd's; the camera service 4 of 920 compute and a couple of drawing):
+  three camera kernels that run on raw sensor data (windowed SIMD shuffles x2, constants in an argument buffer), colorCubeFragment2D (a pointer phi
+  round a loop); pipelines without a fragment function; colour format 43 (backboardd's); pipeline reflection; custom effects' linked functions; signed
+  and converted vertex formats (Minecraft's UShort2 as floats); indirect draws and dispatches.
 - **iOS: a little stutter in the interface itself** (not video; reported 2026-12-24, relish57). Cause not known. 60 against
   90 Hz, 25 s of use each (panel-60.txt, panel-90.txt): gaps over 50 ms 54 and 44, 34-50 ms 30 and 34, frames 962 and 1550: the long
   stalls do not depend on the refresh rate, so 60 Hz is not the fix (idle pauses are in these counts too). In order:
@@ -269,9 +315,16 @@ Order: UFS first (testing), then the rest below. Reasoning is in the 2026-12-21 
      health-pull 1224-0749: audiomxd fixed in relish59 (to test: rotation, no new audiomxd report). Also there: locationd 1.3 GB
      after 33 min; AegirPoster (astronomy wallpaper) aborts in -[CAMetalLayer setPixelFormat:]; gpsd asserts in
      CommSpi::createIoPlugin (no GPS chip); terminusd, IDSBlastDoorService; chronod at a respring.
+     Run 1226-113938 (driver 384): 307 late of 3722 (8.2 %), 15.5 s in them: SpringBoard's main thread 7.9 s, the render thread 4.0 s, the
+     GPU 0.9 s. The render thread ran 58 % of its CPU time on the A55s, SpringBoard's 17 %: relish75 (sched_prim.c): 33 % and
+     26 %, 277 late of 3994 (6.9 %; 1226-115612). relish76 (the shared queue's race, the 10 ms
+     quantum): 8 % and 8 %, 167 late of 4362 (3.8 %), kept 390,665 lost 8. Left: SpringBoard's own work (4.7 of 7.5 s). Next in the list: the render thread waiting for the encode thread (0.3 s) and the driver lock (0.2 s).
   2. Fix what it names. Candidates: shaders compiled on the frame (build the system interface's pipelines ahead of time, see
      "Pipeline pre-warming" and "Shader cache"), clocks rising too late (sweet_cpufreq, the GPU governor), a busy process.
   3. Less work a frame: no UI blit when only the video changed, no small video copy when nothing shows it.
+     388 (1226-130900, with App Store, Photos and wallpaper changes, so not comparable with 3.8 % before): no more shader freezes. Ours in it:
+     the render thread waited for the replay thread and the driver lock (389, to test). Not the driver's: dasd, searchd and relish-signd
+     using the CPU while nothing was drawn, Photos stuck 725 ms in CAImageQueue.
 - **Sensors:** Level, Compass and the wallpaper's parallax work (relish61 + slpid, 2026-12-24). To test: gyro in games, the
   start after the radio, itself sooner (`slpid-install.sh IP --log`; sensors were on 102 s after the kernel start on relish61).
   Raise to wake works (relish62 + slpid). Tap to wake works (`tapwake.sh IP` + relish63); watch for wakes in a pocket. Not done: significant
@@ -356,14 +409,21 @@ Order: UFS first (testing), then the rest below. Reasoning is in the 2026-12-21 
   cosmetic, leave it)
 - IPA installer (iOS): unencrypted IPAs only; refuse App Store-encrypted ones. relish-install: ldid ad-hoc sign keeping the
   app's entitlements, then installd (sweetcsoff / AMFI op 96). Later an "Open in → Install" app, then ideviceinstaller
-  - OpenGL apps: first test Apple's GL-on-Metal (AppleMetalGLRenderer) unmodified; if it fails, detect OpenGLES in the
-    Mach-O and inject libsweet-gl
+  - OpenGL apps: iOS's own OpenGL ES (GL on Metal, AppleMetalGLRenderer) on our Metal driver, instead of ANGLE per app (scripts/ios/angle-app.sh):
+    works 2026-12-26 (relish-gpu 382 with kernel relish73): all 19 test pictures right, Balatro and Geometry Dash World without ANGLE, Cut the Rope
+    has its levels. Left: the kernel scaler's turned copy takes 1.7 ms a frame, 1.1 of it the cache flush, row by row. Test: `scripts/ios/gl-test.sh PHONE_IP` compares 19 drawings with an Apple
+    GPU's (`gl-reference.sh` makes those on the Mac). Then real games; the patched ones go back with `angle-app.sh ... --undo`, or `--no-angle` when they
+    need the other fixes (Balatro: iCloud entitlements, and EXTRA_DYLIBS=/usr/lib/libsweet-skquiet.dylib).
+    Not done: gl_FragCoord.y and dFdy are upside down in a target drawn bottom up (a game's window; offscreen is right), ES 1's glDrawTex,
+    glSampleCoverage, smooth points, sample alpha to coverage, gl_VertexID of client-memory vertices drawn out of order.
   - iCloud/Game Center apps (Minecraft): cloud daemons report "no account" cleanly
   - Experiment: unencrypted iOS apps on macOS via iOSSupport
 - Local SEP features in software (keychain/Local Items, data-protection keys, LocalAuthentication): extend SweetKeyStore
 
 ## GPU and memory (shared iOS/macOS)
 - Unified memory, replacing the sweet_gpu.c pool (docs/gpu-memory-and-display.md):
+  - 2026-12-27: relish-gpu 396 does it in the driver (imports of its own memory). When it works: give the pool's 2 GB high range to iOS
+    and macOS (mkadt `--gpuum` has the layout, but must not turn on the kernel's own `sweet_gpu_um`): `--unified`, on for hotdogg's iOS in relish98, for guacamole's since 2026-12-28 (not tested); macOS after its driver has 396
   - Checked 2026-12-11: real GPU page tables (4 KiB), BoMap maps any descriptor. Step 1 written: BoAlloc falls back to
     XNU pages (`sweetgpuum=1`, default off). Steps 2+3 tested 2026-12-11 (`build.sh -gpuum`, 10 GiB): runs, but black
     wallpaper; parked, back on 8 GiB (docs/gpu-memory-and-display.md)
@@ -385,7 +445,27 @@ Order: UFS first (testing), then the rest below. Reasoning is in the 2026-12-21 
   Their command buffers are a8xx (we're a6xx)
 
 ## Power and thermal
-- Deep CPU idle states (beyond WFI), then sleep/wake
+- **GPU memory pool too small at 3x sizes (2026-12-27):** 3 GB fixed; why does backboardd hold 1.1 GB at 1125x2436, and cameracaptured 362 MB while idle? Let buffers come from ordinary memory when the pool is
+  short (`sweetgpuum=1`, written, never proven).
+- **Relish app (relish96, 2026-12-27), to test:** 1320x2868 (relish97: is the Pro Max artwork there, graphics memory, speed), the other sizes (scaling at odd widths: a seam in the middle of the screen?), 60 / 90 Hz, the switches, the way back from a size that
+  does not work. Then: the app and `relish-settingsd` in new roots (mkios27root-mac.sh), boot options and the next OS from the app
+  (the boot menu's memory block at the end of LUN 0: needs a safe way to write it from iOS).
+- **System sleep (started 2026-12-27).**
+  1. relish81: slower polls, no panel refresh, cores powered off when idle: work (673 -> 598 mA). relish82 works: core 0
+     rests, the helpers wait for interrupts, core 0 powers off too (next kernel: `sweet_idle_cpus` 0xff by default). Not the processor, then: 579 mA with the display off. Measured:
+     sound path 26 mA, memory's top speed 29 ; cx/mx at nominal 28, the panel's sleep 69: all by themselves in relish83, with PCIe1
+     off on our side: to test (does the screen wake as fast, does the first sound come whole?). The SDX55 108 (Wi-Fi dies with it; its own firmware has to run for it to
+     sleep: Sahara, mdm.c stage 2b). relish84: 319-328 mA, the GPU sleeps (`kern.sweet_gpu_sleep`, wakes in 11 ms since relish88, on by default from the next kernel on). The link to the SDX55 is ~80 of the 108 mA: off by itself. The SDX55's own firmware runs (`wland mdm-fw`, 2026-12-27); and stays up since relish90 (its event rings set up as OnePlus does: 15 and 10, not 2 and 0). Android talks to it (IPCR, SSCTL) 0.2 s after its start; we do not at all. It sleeps with its link in M3 and L2/L3 (relish92), by itself at every start (`wland mdm-rest`): 282 mA in a quiet minute, 2026-12-27. Then: bring the link back when it is wanted, and its channels (QMI) for cellular. The display controller rests too since relish93 (`kern.sweet_mdss`). It saves nothing measurable. Wi-Fi power save (79 mA) and the storage's link asleep (92 mA), relish95: 106 mA. To do: the storage's sleep by default in the kernel. Next: what iOS does by itself with the display off (locationd 21 % CPU, akd 9 %, in a minute at 489 mA). relish83: 375 mA. Kernel threads that still poll: the keys (25 a second with the display off; the PMIC has an interrupt).
+  - **GPU at rest (after relish82):** it drops to its lowest clock (257 MHz) when idle but its power (GX) is never taken away: the request that turns it on (GMU "OOB GPU_SET")
+    is left set from the boot on. With the display off: let the GMU power GX down, and up again before the first submit; and give back its memory speed vote.
+  2. The processes that still wake the phone (the test lists them), and who holds off iOS's own sleep.
+  3. The whole chip (state 0xC24: last-level cache off, power chips' sleep votes): wake-ups through the always-on interrupt controller (PDC 0xb220000: power key by the
+     PMIC's interrupt, pin 1; touch), the wake time in the RPMh control TCS, sleep and wake votes, then XNU's own sleep (IOCPUSleepKernel; SweetCPU quiesce/halt).
+  4. The panel really off (DCS sleep) instead of black, Wi-Fi's wake-up packets, raise and tap to wake from sleep.
+- **Fingerprint (looked at 2026-12-27, not started).** Goodix optical sensor under the screen (device tree `goodix_fp`: interrupt GPIO 118, reset 131, power 101). It hangs on no bus
+  that Android's kernel can see: its picture goes straight to a Goodix program in TrustZone, which does the matching. Needs: a client for TrustZone programs (load the phone's own from its
+  firmware partition, its file storage requests), the program's commands (to be recorded on Android), a bright spot under the finger from the display, and iOS's side
+  (it believes it is a Face ID phone; the match has to end in the passcode store's unlock).
 - OS-side gentle throttling from skin, battery and CPU/GPU sensors into sweet_cpufreq and the GPU governor; slow charging
   when hot. Hardware only has LMh clamps and a ~110–120 °C emergency reset
 
@@ -444,7 +524,10 @@ Order: UFS first (testing), then the rest below. Reasoning is in the 2026-12-21 
   Userland: MIT or GPL
 - Publish only our own code, never Apple files or pre-built images; users download from Apple and build locally (KDK under
   their own account); never sell; README says it's unofficial and Apple's licence terms apply
-- Out of scope: FairPlay bypass, Apple identity/attestation spoofing, server-facing SEP emulation, iOS App Store apps. Mac App
+- Out of scope: FairPlay bypass, Apple identity/attestation spoofing, server-facing SEP emulation, iOS App Store apps. Exception (Corey, 2026-12-25):
+  request signatures for public data (Stocks, News, Weather, later App Store browsing) by relish-signd, under its own name, no sign-in, no
+  decryption; if Apple refuses the name, stop and ask, never call it a Mac. The line for identity (Corey, 2026-12-25): what a hackintosh did
+  is acceptable (a made-up ID or Mac serial, never one of a real device), faking attestation is not. So Siri's login is in (it needs no ID in the end). Mac App
   Store: one honest sign-in test with the phone's own identity; stop if refused
 
 ## Remember

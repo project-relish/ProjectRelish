@@ -1,5 +1,240 @@
 # Changelog
 
+## 2026-12-28 (testing): graphics memory, and the glass looked into (relish-gpu 397-401)
+- relish-gpu 399 (works): backboardd held 3.3 GB of graphics buffers soon after a respring, 1.0-1.3 now. Freedreno's store of idle buffers stops at 384 MB, idle heap textures at 128 MB a heap.
+  With Minecraft open 44 % of the memory is free instead of 26.
+- Liquid Glass losing its frosted fill (open, paused): turning any app to landscape once does it, until a respring. The fills that read their shape from an image come out darker, those that compute it stay
+  right. It is the driver, the cause is not found: 398 and 399 did not fix it. 401 (not tested) records the pictures the glass reads. The log is off unless `scripts/ios/glass-log.sh` turns it on.
+- OnePlus 7 Pro: `--unified` for iOS there too (6 of the 8 GB instead of 5). Not tested; nothing since relish68 has run on that phone yet. Install relish-gpu 396 or newer first, without a respring, then the kernel.
+
+## 2026-12-27 (testing): the Relish app (relish96)
+- **Relish**, an app on iOS's Home Screen for the port's own settings (`relish-userland/ios/settings`, `scripts/ios/app-install.sh PHONE_IP`): resolution (828x1792,
+  1179x2556), 60 / 90 Hz, touch boost, full speed, the savings with the screen off, Wi-Fi sleep, reduce transparency and motion, live readings, restarts. The root half,
+  `relish-settingsd`, takes only these settings, from the app or root, saves them and sets them again at every start.
+- The resolution changes with a respring, no reboot: `kern.sweet_fb_size`. A new size is on trial: back to 828x1792 by itself if SpringBoard does not stay up, or the phone is
+  restarted before the app was opened at it.
+- MobileGestalt answers the screen's size from a record of its own (24 bytes, `@oBbtJ8x+s1q0OkaiocPuog`) and the scale from the binary part of its cache: `mgtool screen W H SCALE` changes both and
+  asks MobileGestalt anew. Without it everything was drawn at the new size with the old size's layout; with half of it (828 wide at @3x) SpringBoard froze, so a size is set only if all was taken.
+- The first start at 1125x2436 froze: the GPU's memory pool (3 GB) ran out (backboardd 1.1 GB, the icon service 0.5 drawing every icon anew, photo analysis 0.4, the idle camera service 0.36), the icon
+  service hung and SpringBoard waited for it. `relish-settingsd` now ends the idle ones before a respring and whenever less than 450 MB is left. `scripts/ios/freeze-check.sh` finds such things.
+- relish-gpu 396 (works): unified memory. The driver takes its buffers from ordinary memory, not from the 3 GB set aside for the GPU (314 MB of it free at 1320x2868, the longest piece
+  13 MB). The first attempts (relish9-12, 2026-12-11) drew garbage: with the old driver, and before relish73's fix for pages that become write-combined. The pool stays as the fallback.
+- relish99 (works: 10 GB, no surface refused): relish98 booted with 10 GB but the screen stayed dark: the memory compressor claims as much kernel address space as there is memory, and the range screen and picture
+  buffers are made in shrank from 1570 MB to about 880. The compressor has 4 GB at most on iOS now, the buffers about 2.9. `kern.sweet_surface_bytes`, `kern.sweet_surface_refused`.
+- relish98 (dark screen): iOS gets 10 GB of the 12 on the 7T Pro 5G, not 8: the 2 GB block of the GPU's old pool (`--unified` in the manifest). 1 GB of low memory stays for the
+  kernel and hardware video. macOS keeps its split until its driver is 396 or newer.
+- relish97 (works): 1320x2868, as iPhone 16 Pro Max, 92 % of the panel's own 1440x3120 each way, in the app; the kernel also takes 1290x2796 (`relish-settingsd set size 1290x2796`).
+- 1125x2436 is out of the app: iOS 27 does not support the iPhone X, and its layout came out wrong.
+- relish-gpu 395 (works at 1179x2556): SpringBoard froze at both larger sizes also with 2 GB of graphics memory free. The driver's submit thread waited for itself: a log line about a slow wait took a
+  lock the thread held already, once the GPU had 8 jobs waiting for over 20 ms. Small buffers refused in a respring no longer crash backboardd at once.
+- 1179x2556 starts from a clean boot (1956 of 3015 MB of graphics memory free after it). The helper asked for the size before the display was up and had to begin again: it waits now.
+- Kernel: the display's own scaling takes odd widths (the halves meet in the middle of a column), so 1125 and 1179 do not need the GPU for it.
+
+## 2026-12-27 (testing): core 0 rests, and our helpers wait for interrupts (relish82)
+- On the phone: core 0 went from 45 % busy to about 2, the others from about 10 to 5, interrupts from about 6500 a second to 1200, wland from 30 % of a core to 1;
+  Wi-Fi and tap to wake work with every core powered off. The battery's current hardly moved (583 mA): what is left is not the processor.
+- `sleep-test.sh` turns one part off after another with the display off, without a new kernel or a reboot. First run: 579 mA as it is; the sound path (silence, the
+  amps) 26, the memory's top speed 29, the 5G modem in reset 108, but Wi-Fi goes with it until the next boot. Second: the main supplies (cx, mx), which adspd, slpid
+  and wland raised to the top to start their processors and never lowered again, 28; the panel's own sleep 69; Wi-Fi lives on with our end of the modem's link off.
+- By themselves from relish83 on (to test): with the display off, the memory's speed goes low after 1 s, the panel sleeps after 2 (out of it in about 40 ms), the speaker's
+  stream, amps and clock stop after 5 s without sound. With the display on too: cx and mx go to nominal 90 s after the start, and PCIe1 off on hotdogg once Wi-Fi is up
+  (the kernel powers it again before it loads the modem). `kern.sweet_quiet` 15: 4 memory, 8 panel. `kern.sweet_kthreads` says where unnamed threads wait.
+- relish83 on the phone: 598 mA with the display off at the start, 375 now; sound is back within 121 ms. The unnamed threads: the vibration motor's looked for work every
+  4 ms and en0's every 10 ms although its link has no poll; both wait now (relish84).
+- relish84 on the phone: 319-328 mA in a quiet minute; the GPU slept 11 minutes in one go with GX off, no failures (its wake is still to be confirmed). The modem's link
+  came back as thought, but its firmware did not start: our MHI rings were wrong against Linux's (event rings' read and write pointers swapped, no room given to the
+  modem for its events, doorbells 4 bytes apart instead of 8, contexts shared with it through a cache). Fixed in relish85, to test. Volume keys are read a quarter as often
+  with the display off.
+- relish85 on the phone: the modem goes to M0, takes a command and starts a channel. Two mistakes of ours left, fixed in relish86 (to test): 65536-byte descriptors (16 bits: 0 to
+  the modem) and event rings read through a cache that was only cleaned, never invalidated. And our end of its link costs ~80 mA (424 with it, 346 without): off by itself again once
+  Wi-Fi is up; `helpers-install.sh PHONE_IP --modem-test` keeps it on for one boot.
+- relish86: the modem says HELLO (Sahara) and our answers reach it; it refused the first image because our answer's status was 0x400, and END_OF_IMAGE was not answered with DONE.
+  Both fixed in wland: eleven images went over (memory set-up, TrustZone, hypervisor, AOP, EFS). Then it asks for number 99, OnePlus's own "OEM NVBK": the partition
+  mdm1oemnvbktmp, now `oemnvbk.img` beside the others (`scripts/ios/modem-file.sh`; `hotdogg-extras.sh` for new roots).
+  With that it went on to the main program (qdsp6sw, 84 MB), which it asks for in one piece: more than wland allowed at once. Now sent straight from the file, and the 5G modem starts its
+  own firmware (mission mode, MHI M0, its status line up), then crashes within 2 s (its crash line, twice). Wi-Fi goes on. Nothing talks to it yet: no calls, no mobile data.
+- relish88, to test: the modem's link goes to rest as in OnePlus's driver before our end is turned off (MHI M3, PME_Turn_Off, PERST; `kern.sweet_pcie1_rest`). Not reached: the modem had crashed long before.
+- **The 5G modem sleeps** (relish92): its own firmware, M3, D3hot, its link in L2/L3 and our end off; alive a minute later and not asking for its link. By itself at every start from
+  now on, once Wi-Fi is up (`wland mdm-rest`, about 10 s beside it; `/var/local/modem.off`: only its link off). Measured with the display off in a quiet minute: **282 mA** (319 to 328 before, 598 at
+  the start of this work); 329 and 489 in minutes when iOS was busy (`sleep-test.sh`, now three looks at the same).
+- **The display controller rests** with the display off (relish93; by default from relish94 on): its clocks, the DSI PLL, its own PLL, and its rail (MMCX) down to LOW_SVS; the
+  registers are kept, as its power domain stays on. Four rests, no failures, all of it back in 20 ms. `kern.sweet_mdss` (1 clocks, 2 DSI PLL, 4 own PLL and rail; 0: none),
+  `kern.sweet_mdss_stats`. It saves nothing that can be measured: 279 to 309 mA with it on, 281 to 401 at rest, in turns.
+- **106 mA with the display off** (relish95; 280 before, 598 at the start of this work), measured in turns: Wi-Fi asleep between the AP's beacons saves 79 mA (280 to 201; until now
+  power save was off for good, so the receiver never rested; `/var/local/wifi-awake`: never), the storage's link hibernating after 10 ms without a request 92 (203 to 111;
+  `kern.sweet_ufs_h8`, no errors, no timeouts). The storage's is set at every start by relish-settingsd ("Storage sleep" in the Relish app).
+- iOS gets no motion samples with the display off, only raise to wake (backboardd 6 % CPU, slpid 5: iOS asks for 50 to 100 Hz with the phone locked). To test.
+- The busy core after a start is iOS itself: WeatherWidget 26 %, duetexpertd 17, runningboardd 16, PosterBoard 9 and others, for some minutes.
+- relish94: 289 mA in a quiet look. `sleep-test.sh` names what uses the processor and compares the controller on and at rest in turns. With the display off, slpid looks at the sensors 12 times a second instead
+  of 24 and has gyro and compass slower while no app wants them; adspd (sound at rest) and btbridge look 8 times.
+- relish92: relish91 brought the modem into M3, but it went down as its link was cut: it has to be put into D3hot first, as Linux does.
+- relish91: the modem's rest. relish88 to 90 asked it for state 3 (M1, which it only enters by itself) in place of M3, which is number 5.
+- relish90: **the 5G modem stays up on its own firmware** (2026-12-27; over 7 minutes, its crash line quiet, it answers commands). relish89 showed that it crashes 0.2 s after its start, before we say anything to it. Its firmware takes the event rings of its data hardware to be "all less the
+  hardware's" up to "all less one": with the 2 and 0 its loader was content with, 2 up to 1. It now finds what OnePlus's driver gives it: 15 rings, 10 of them the hardware's, all
+  channels described, message interrupts on. After a crash its link is trained anew (relish89 waited for the old one in vain). `scripts/ios/modem-test.sh PHONE_IP`.
+- relish89: why it crashes. As OnePlus's driver does, it is given a buffer to write its reason into (`kern.sweet_pcie1_sfr`), its first 20 s are looked at every 5 ms, and
+  after a crash its loader is asked for its memory (`/var/local/modem-dump` on the phone: private). All by `wland mdm-fw`.
+- The GPU slept but did not wake properly on relish85 (first try failed, 1.2 s): its GMU was started over what the last run had left in its memory. OnePlus's driver holds it in
+  reset and loads its firmware again out of every slumber; so do we now (relish86). It now starts and takes commands, but GX's
+  power switch stops at its first step: with the rail held and the switch turned by hand (relish87) it came on, but the GMU still did not answer. relish88, to test: one block of its
+  firmware, the starting values of its variables, lies in ordinary memory and was not loaded again; now all of it is. **It works** (5 of 5 rounds, awake
+  again in 11 ms, and at a real lock and wake): on by itself from the next kernel on. `kern.sweet_gpu_sleep=2` tests five rounds, a job after each;
+  `kern.sweet_gpu_sleep_stats` says what went wrong.
+- relish84, to test, each behind its own switch: the GPU's power off with the display (`kern.sweet_gpu_sleep` 1; GX and its rails, as Linux's a6xx slumber; any work or
+  the display wakes it, `kern.sweet_gpu_sleep_stats`), and the 5G modem's own firmware (`wland mdm-fw`): it was given up on because the link reads 0xffffffff once its
+  loader runs, but the link trains again by itself and only its address and command register are gone, so the kernel now gives it both again. PCIe1 stays on until that is known.
+- Core 0 never rested: from every boot on it spun in the kernel's idle loop, with the display on too. A core may only rest after it has had a first signal
+  from itself, and our start-up sent that to cores 1 to 7 only. For the same reason no other core could signal core 0.
+- The Wi-Fi, sound and sensor programs asked their hardware for news up to 1000 times a second each. They now sleep until its interrupt comes
+  (`/dev/pmem`: PMEM_IRQS, PMEM_WAIT), and go back to asking by themselves where one does not come. Bluetooth and brightness look less often with the display off.
+- Idle cores 1 to 7 are powered off with the display off by default, from half a minute after the boot.
+- "Verbose boot" in the boot menu works for iOS too: iOS's own boot settings had verbose in them, so it stayed on whatever the switch said.
+- Results of relish81 with the display off: 673 mA before, 661 with slower polls, 598 with the panel left alone, 628 with cores 1 to 7 powered off (230,000
+  times without a failure): no gain from the cores yet, because core 0 spun and the helpers woke the others about 1600 times a second.
+
+## 2026-12-27 (testing): less work with the display off (relish81)
+- First part of system sleep. With the display off the phone still asked the touch chip for news 250 times a second, the keys 50 times, and sent a black
+  picture to the panel 90 times a second. Now touch waits for its interrupt (with the display on too), the other polls are slower, and the panel keeps the
+  black picture by itself. `kern.sweet_quiet` (default 3; bit 0 the polls, bit 1 the panel).
+- Idle cores can be powered off instead of only stopped, with the states and times of OnePlus's own files; the shared timer of the chip wakes them.
+  `kern.sweet_idle`: 0 no (default for now), 1 while the display is off, 2 always.
+- `scripts/ios/sleep-test.sh PHONE_IP` measures each of these with the battery's gauge while the phone is locked, and lists what still wakes it.
+
+## 2026-12-26 (testing): the ultra-wide and telephoto cameras (7T Pro 5G)
+- relish78: both work in `camera-lens-test.sh`: 30 frames a second, right colours, and both focus motors move (the ultra-wide started in 134 ms, the telephoto in 189).
+  Still to test: the two in the camera service (zoom to 3x in Camera, other apps).
+- relish77 on the phone: the telephoto works (4208x3120, right colours). The ultra-wide got no power, because the kernel's list of power chip pins it may
+  write lacked its two; and the telephoto's focus motor has another address than the main camera's. relish78 has both, and the address of
+  the main camera's motor on modules made by O-Film, which was wrong too.
+- The kernel drives the other two back cameras, the ultra-wide (IMX481, 4656x3496) and the telephoto (S5K3M5, 4208x3120): power, start,
+  exposure, gain and their focus motors. Their start-up writes are read from the phone's own Android files (`scripts/ios/sensormodule.py`);
+  the same reading of the main and front cameras' files gives exactly what Android was recorded doing. The sensors' control bus runs at 400 kHz
+  instead of 100, so every camera should start faster; one that does not start that way is started again at 100.
+- The Camera app goes over to the telephoto by itself from 2.5x zoom up (not in the dark), and back below 2.3x. The ultra-wide is there for apps that let
+  you pick a camera; the Camera app gets its own 0.5x (below).
+- The Camera app's 0.5x (first try): the app asks for iOS's combined "Back Triple Camera" and took the main camera alone without it.
+  Apple's combined camera is three pictures at once; here it is a second name for our back camera, which changes lenses behind the zoom: the ultra-wide from
+  0.5x up to 1x, the main camera from there, the telephoto from 2.5x. The picture stands still for a moment at a change. No kernel change and no reboot.
+  First run on the phone (2026-12-26): iOS takes the triple camera and all three lenses ran from it. But a change of lens could put
+  the threads that read and hand out the frames out of step, and at a later one they waited for each other for ever: a frozen preview, and the camera
+  service ended when Camera was closed. The same with 3x before this. Fixed: 0.5x, 1x, 3x and the front camera without a crash since.
+- 0.5x works on the phone (2026-12-26): it looks right at every lens. What is left is the main camera's focus.
+- The main camera's focus pixels (relish80). The sensor has pairs of pixels that see through the left and the right half of the lens, and has been sending
+  them beside every frame all along; the kernel captures them now, the way Android was recorded doing it. How far the two halves' pictures lie apart says which
+  way the lens has to go and how far, without the search. The camera learns the distance for a step of the lens from its first ordinary searches. In a simulation a focus
+  takes about 20 frames instead of 50 to 75, and a change in the picture that is not one of focus no longer starts a search. In the dark it searches as before.
+  First run on the phone: they come with every frame, and their shift lies on a line against the lens's position (0.975). A focus still took about 35 frames, because it
+  finished its fine check around the last thing in view and searched blank walls. To test: it goes after what is in view now, leaves the lens alone on a blank picture, goes the last
+  bit in one step, and leaves the fine check out once the focus pixels have been right to within 6 steps. In the simulation: 10 to 25 frames.
+- The camera service no longer sets up iOS's own photo processors at every start (our photos do not use them). It kept a processor busy for
+  minutes and the service grew to 1.3 GB; now it stays at 310 MB over a minute of preview and is idle after Camera is closed. relish79, its time still to be read: the main camera's stabilizer stays on while the ultra-wide or telephoto is in use, so going back to 1x
+  should take about 0.35 s instead of 0.7.
+- `scripts/ios/camera-lens-test.sh PHONE_IP` takes a picture with each of them without iOS's camera.
+
+## 2026-12-26 (testing): the camera's image processing on our own shader compiler
+- With relish-gpu 391, which took compute shaders off metal2vulkan, only the camera service still used it. relish-gpu 392 compiles the kind of
+  shader it was refused for (imageblocks) and the ones for 10-bit video. `scripts/ios/compute-test.sh` has five new tests for them;
+  `--log` groups what is left by reason and copies those shaders to the Mac.
+- All 23 tests are right on the phone, and the camera service's metal2vulkan pipelines went from 319 of about 5,100 to 22 of 446. relish-gpu 393
+  takes nearly all of them: 10 of 1,632, and of the photo merging, which is drawing and had been left out here, 130 of 1,398 pipelines still go there.
+- A GPU driver bug found on the way: a draw that differed from an earlier one only in its 17th or 18th texture got the earlier one's texture. The
+  camera's photo merging uses that many in places. Fixed in relish-gpu 394, which also takes the rest of the merging off metal2vulkan: on the phone 4 of 920 compute
+  pipelines and a couple of drawing are left there. The test for the bug is right and photos look normal.
+
+## 2026-12-26 (testing): the flashlight works (7T Pro 5G)
+- iOS hid it (the phone did not say it has a flash) and nothing drove the LEDs. `relish-userland/ios/jb/torchd.c` does now, at most 200 mA an LED
+  (OnePlus's setting: 300, its limit 500), with the power chip's guards for heat, shorts and a weak battery on; the camera service passes on
+  the brightness iOS asks for. `scripts/ios/flashlight-install.sh PHONE_IP`, no reboot; new roots get it too. Flash for photos: not yet.
+
+## 2026-12-26 (testing): the microphone works in apps (7T Pro 5G)
+- iOS had a microphone that was always silent: nothing drove the phone's. The sound daemon does now (`relish-userland/ios/adsp/mic.h`): it turns on
+  the SLIMbus through the audio DSP, sets up the WCD9340 codec and captures through the DSP, only
+  while an app listens. `scripts/ios/mic-test.sh PHONE_IP` installs it without a reboot, tries all eleven inputs and plays a recording on the
+  Mac; apps get the microphone once that test has heard something. Works on the 7T Pro 5G: its microphones are analog inputs 1,
+  3 and 4 (3 is the loudest and is used); the digital ones in OnePlus's configuration are not there.
+- Apps could still not record: iOS's routes for an iPhone X want its codec to take several microphones at once and refused ours, which did not
+  say how many it takes. The audio plug-in says four now and gives the one microphone on each (`mic-test.sh PHONE_IP --apps` records the way
+  apps do). Voice Memos and Siri by voice work with it. The gain is 12 dB, 6 below OnePlus's; not yet judged with speech.
+- The sound daemon can be replaced without a reboot: the new one takes over the running DSP.
+
+## 2026-12-25 (testing): iOS's own OpenGL ES on our Metal driver (first run on the phone, 7T Pro 5G)
+- OpenGL ES on iOS is drawn through Metal, by a renderer that asks the driver for private Metal ours lacked, so games needed ANGLE added
+  to each of them. The driver answers it now (relish-gpu 375): OpenGL's shaders (iOS's own converter makes them Metal's), alpha test,
+  point sprites, targets stored bottom up as windows are, separate depth and stencil buffers, copies between framebuffers.
+- `scripts/ios/gl-reference.sh` (Mac only) draws 19 test pictures on the Mac's GPU, `scripts/ios/gl-test.sh PHONE_IP` draws them on the
+  phone and compares. All 38 of their shaders build in both of our shader compilers.
+- First run on the phone (2026-12-26): 9 of the first 17 pictures were right (sprites, two textures, cube maps, skinning, drawing into a
+  texture and more), then the test stopped at the first OpenGL ES 1 shader. With relish-gpu 376 triangle fans, GL_RGB textures, stencil buffers
+  and ES 1's textured drawing are right too. relish-gpu 377 adds the nearer half of the depth range (it was cut away, which
+  would have broken most 3D games), 5_5_5_1 textures and gl_InstanceID from client memory: 18 of 19 right. Points were
+  drawn upside down inside, as every Metal point sprite was; with relish-gpu 378 all 19 are right, in a window too. relish-gpu 379: a
+  new window buffer could have short runs of black pixels (any app, not only OpenGL; 231 of 300 in a test made for it, none now). Smoothed edges (multisampling) stay
+  off for OpenGL as for every app; the test checks them with that rule off.
+- Balatro without ANGLE opened black: every frame the GPU was stopped and reset, and its frame went with the reset. Not OpenGL's fault, nor its
+  own job: iOS copies its finished screen turned into a landscape app's direction through the kernel's scaler, every frame, and that copy mapped
+  only a quarter of the picture for the GPU (pages counted as 16 KB, handed over as 4 KB). relish71 maps all of it: 696 turned copies with
+  Balatro open, no GPU reset, the four checked ones exact, 1.7 ms each. The GPU copy is now
+  checked against the CPU's for the first four of a kind instead of every time, and no longer sleeps and logs per copy. Any landscape app went
+  through this. `gl-test.sh PHONE_IP big` draws passes as large as a game's (all right); `scripts/ios/gl-app.sh PHONE_IP APP` records what an app
+  draws, its shaders, and where the GPU stopped. relish-gpu 380: a stencil without depth no longer loads and stores an unused depth buffer.
+- Balatro still black with relish71: our driver gave shaders the wrong vertex data when an earlier attribute is not used (the position came
+  from the color). Fixed in relish-gpu 381; `gl-test.sh PHONE_IP big` has a tenth pass for it.
+- Balatro draws with relish-gpu 381 (all ten passes of `gl-test.sh PHONE_IP big` right), but showed only while the phone was turning. For a
+  landscape app standing still iOS has the kernel's scaler turn each finished frame into the surface the display shows, and that copy went
+  backwards, over the app's frame. relish72 turns it the right way round.
+- relish72 works: Balatro shows while the phone is still. Some letters are missing (64-byte pieces of the text's vertex data are zeros);
+  relish-gpu 382 logged where: the pages OpenGL keeps vertices in are uncached, and the zeros the kernel had filled them with were still in the
+  CPU's cache and landed on the letters. The kernel changed such pages to uncached without a flush when it did several at once (Apple's
+  chips do not need one). relish73 flushes them: all of Balatro's text is there, no line lost. (With 382 alone no text was left: it cleans the cache more often.)
+- Geometry Dash World runs on iOS's own OpenGL too, without ANGLE. Cut the Rope, which had no levels before, shows them now.
+- Minecraft runs at 17-20 frames a second in a world, with the GPU busy 8-15 ms of each frame's 50. Two costs found: its idle worker threads
+  spin in sched_yield, and our driver turned its commands into the GPU's on the game's own thread, 14 ms a frame. relish74 (testing) lets a
+  thread that only spins sleep 50-200 us at a time (`kern.sweet_yield_us`); the driver has a thread for that work already, used by backboardd,
+  and an app gets it with its name in `/var/local/relish-nmb-replay-thread-for` (testing with minecraftpe).
+- `scripts/ios/app-slow.sh PHONE_IP APP`: why an app is slow, in one 25 s run (frame times, CPU profile, scaler, clocks).
+- relish-gpu 384: drawing shaders are built by our own translator from the start, metal2vulkan only for what it does not take
+  (before, every one was compiled by both). To put an app back on metal2vulkan: its process name in `/var/local/relish-nmb-m2v-for`.
+  Its first gl-test.sh run had two wrong pictures (gl_FragCoord and point sprites in OpenGL): fixed in relish-gpu 385, all pictures right.
+- Stutter in the interface: a recording (60 s, 307 late frames) showed Core Animation's drawing thread on the four small cores for 58 % of
+  its CPU time in late frames, with the big ones less than half used. The kernel did not know it as interface work (it has a priority, but no
+  QoS), and sent any woken thread back to the small core it was on last. relish75 fixes both: 33 % instead
+  of 58, 6.9 % of the frames late instead of 8.2. SpringBoard's main thread did not gain (26 % after 17). relish76: a small core
+  no longer takes an interface thread that a big one is waking up for, and does not keep one for more than 2 ms. Both threads
+  are on the small cores 8 % of the time now, and 3.8 % of the frames are late.
+- relish-gpu 386: the compositor makes 241 pipelines with our own translator and 2 with metal2vulkan (45 before). The shaders of icons, widgets and
+  SwiftUI get further, but most still need metal2vulkan. relish-gpu 387 takes those too, all but custom effects: icons 403 with
+  ours and 20 with metal2vulkan, widgets 69 and 0.
+- relish-gpu 388: a new kind of layer could stop the whole interface for up to a second while our translator built its shader (since
+  384, when the phone had not saved it yet). Such shaders build about 20 times faster now. The slowest took 24 ms on the phone, after 1,038.
+- relish-gpu 389 (testing): the thread that draws the interface waits less for the driver. A helper thread that only polled is gone (it used
+  more of the big cores than the drawing itself), the one that does the work has the drawing thread's priority, and making a
+  layer's texture no longer waits for the driver's lock.
+  Games: textures that disappeared after a draw that went through metal2vulkan (since 384): Balatro and Cut the Rope are right again; Geometry
+  Dash and Minecraft with 390. `install-plugin-ios.sh` refuses a bundle older than the driver it should contain.
+- relish-gpu 391 (testing): compute shaders (blurs, Core Image, photo filters) no longer go through metal2vulkan, apart from kinds nothing on the
+  phone has used yet. They are compiled when an app prepares them, not at first use, which could stop the picture for 100 to 690 ms.
+  `scripts/ios/compute-test.sh PHONE_IP` checks 18 cases against the CPU (first run: 17 right,
+  the 18th found that shaders could not read the last two bytes of a buffer whose length is not a multiple of four, drawing included: fixed); `--log` lists what still used metal2vulkan.
+- relish-gpu 390 (works): Geometry Dash was black and Minecraft lacked most of its picture, both flickering (since 384). With some shaders the
+  GPU was not told where the triangles are when it sorts them into screen tiles, so it left them out. The interface does not draw in tiles.
+- `scripts/ios/gl-app.sh` records from the moment you press Return, takes part of an app's name, and several apps in one run.
+- `scripts/ios/angle-app.sh APP --no-angle`: an app's other fixes (extra dylibs, iCloud entitlements) without ANGLE. Balatro put back to its
+  original closed at launch: that has no entitlements.
+
+## 2026-12-25 (testing): Stocks and online Siri work, App Store pages load; Weather widget to confirm
+- Their requests to Apple need a signature that Apple's code cannot make on these phones (-42184). `relish-signd` makes it on the phone;
+  `relishsign.dylib` in Stocks, its widget, newsd and the Weather widget asks it (one call replaced). `scripts/ios/signd-install.sh`:
+  `--check` (Mac only), `PHONE_IP`, `PHONE_IP --test`. What it tells Apple is in the README's legal section.
+  Stocks works; Apple accepted the setup under the name Relish (1.9 s on the phone, about 108 MB of memory).
+- Online Siri (works, 2026-12-25): its login to Apple's Siri server failed at the same -42184. relish-signd keeps that session now, assistantd
+  talks to the server itself. The server refused logins with our hardware ID (InvalidFingerprint) and takes one that names none. Refused
+  logins are thrown away (Siri would send them again and again). `signd-install.sh PHONE_IP --test Siri`; tests end with Enter.
+- App Store (its pages load, 2026-12-25): requests signed as a whole (`-[AMSMescalSession signData:bag:]`) go to relish-signd too.
+  Apple turned down 11 of 17 page requests with 429, shown as "Cannot Connect". iOS keeps one store token now instead of asking for a new one
+  per request (it kept trying for a Private Access Token, which this phone cannot get): 2 of 7 turned down in the next test. Both were the
+  first page, and it failed: iOS allows one retry per request (AMSErrorDomain 306). Its count is reset before each of our three waits now.
+  Test after that: one 429, waited 1.2 s, the page loaded; no page failed.
+
 ## 2026-12-13 (testing): relish-gpu for iOS 27
 - relish-gpu: iOS 27's backboardd on relish-metal crashed 20 s into every start (a compute kernel ir3 could not compile;
   freedreno used the missing shader) and the watchdog rebooted the phone. Kernels now compile when their pipeline is
@@ -225,6 +460,43 @@
   processor's memory were the 7T Pro 5G's addresses, which on the 7 Pro lie in the running modem's memory.
   `relish-device-guacamole/ios/guacamole-setup.sh IP` installs the rest (to test): sensors with the phone's own calibration, hardware
   video, raise and tap to wake, Wi-Fi, sound clock, GPU driver. macOS from its own partition builds too (`MACOS_ROOT=partition`, to test).
+- relish70: the main camera's pictures are blurred at the sharpest place too, the front's (the same processing, no moving lens) are not
+  (to test): after the first focus the stabilizer is compared on and off by turns and the sharper way kept; the kernel logs its gyro
+  and the lens's position. A main camera photograph is the sharpest of the frames around the shutter.
+- Main camera focus (in the log all four automatic searches end at the sharpest place, to confirm by eye; taps to test): it went past the sharp place and settled on a blurry one. A place's best frame counts
+  now (a shaking hand takes sharpness away), the sensor's noise is taken off the measure, and a lens that ends far less sharp than it
+  was there a moment ago searches again instead of staying. 2.5 to 4 s a search.
+- Main camera focus, before that: one search in seven ended at the far end, blurry: the first place looked at still had
+  the picture from before the lens went there in it. That one waits for the lens too now, and a search no longer ends early on it.
+  The camera's threads ask for the fast processors (the frame rate fell to about 20 during a search).
+- relish69: main camera focus (the motor answers and sharpness follows the lens; to confirm by eye). The lens never moved before: focus went to the image stabilizer's chip, but the focus motor is a chip
+  of its own (LC898217XC or AK7374, by who made the camera module; the kernel finds out which). The search goes coarse to fine and
+  waits for the lens to stop; a tap takes 2 to 3 s. For the 7 Pro as well (to test): its Android trace is where the commands come from.
+- Main camera focus on the 7T Pro 5G (blurry, see above). iOS waits for each focus to be reported done before it asks for another, and we never
+  reported one, so at most the first tap could work; the place of a tap was wrong too (a sixteenth of it, its corner). Tap to focus,
+  tap and hold to lock, and lens positions from apps; it focuses again by itself about half a second after the scene changes, and
+  finds the place faster (about 30 frames for a tap over the lens's whole travel).
+- The camera's preview on the GPU, faster (30 frames a second, main and front): the first version gave about 21, because every
+  frame waited three times for the GPU. One go a frame now, the next frame read meanwhile, and faster shaders; GPU driver 374.
+- The camera's preview on the GPU (works): the picture from the sensor's frame and its turn to the screen (`camera_gpu.metal`), and in
+  GPU driver 373 the conversion to RGB in the compositor. All three were done by the CPU for every frame.
+- GPU driver 372 (works): Photos was black because it binds an empty buffer slot, which the driver took for an error and dropped every
+  frame after the first. Also two-plane YCbCr pictures as textures, which its larger pictures are.
+- GPU driver 371: copies from a buffer into a compressed texture.
+- GPU driver 370: shaders with computed texel offsets, more writable texture formats, 16 written textures a stage. iOS's camera
+  service crashed every minute without the first.
+- Cameras on the 7T Pro 5G (work: preview and photos, main and front; no kernel change). Preview: iOS's Preview Scaler failed on every frame (-21774), its output is made
+  by our hook now. Photos: Apple's photonic engine cannot start on our Metal (-16808), our finished still is passed past it.
+  `scripts/ios/camera-pull.sh` records and shows which node of the graph drops frames. `scripts/ios/camera-install.sh PHONE_IP` puts in what its root lacks for the
+  7 Pro's camera driver: ISP.mediacapture, the focus program, the camera profile and cameracaptured's launchd job. The two phones'
+  camera nodes in the device tree are the same. The preview's pictures take less than half of the CPU time they did; `--update` puts in
+  a new ISP.mediacapture without a reboot. The camera service was ended every 18 s: Apple's file of memory limits gives it 50 MB while idle,
+  and our driver's GPU memory (470 MB after its shaders are built) counts as its own. The limit is 1500 MB now, and iconservicesagent's 200
+  instead of 15 (ended the same way): `camera-memlimit.py`, `camera-install.sh PHONE_IP --limits` (works: one process all through
+  a recording, both cameras). A photo asked for while another was being given had no picture, and frames owed at a stop went to the next
+  session: fixed; photos were too dark (the darks are lifted, a lamp in the
+  picture takes less light from the rest). Photos showed them black although the files were right: driver 372 (`photos-capture.sh`). The four frames of a photo nobody sees are not drawn (150 ms each). Open: the service ends itself when a stop takes over
+  10 s; its log now names the node it waited for. The app is hidden unless MobileGestalt says `still-camera` (now in sweet-mgfix).
 - OnePlus 7 Pro on relish68: the sensors, hardware video, raise and tap to wake, and the GPU driver work as on the 7T Pro 5G. Rotation
   works too: its older root had no `/var/local/NativeAdrenoMetal.rotation` / `sweet-rotate-ccw`; the setup now makes them.
 - wland (to test): every phone has its own Wi-Fi address, made from its chip's serial number (`wland/wifimac.h`). All had the same one, so

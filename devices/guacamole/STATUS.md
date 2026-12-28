@@ -5,7 +5,8 @@
 Snapdragon 855, Adreno 640, 8 GB. Device repo:
 [relish-device-guacamole](https://github.com/project-relish/relish-device-guacamole). [All devices](../../STATUS.md)
 
-Updated 2026-12-24, on Relish's own kernel (relish68).
+Updated 2026-12-24, on Relish's own kernel (relish68). What is newer (microphone, flashlight, all cameras, OpenGL games, the Relish app,
+power saving, 6 GB for iOS) is in the shared code but has only run on the 7T Pro 5G so far.
 
 ## iOS 27.2
 

@@ -403,10 +403,11 @@ fi
 # Tools and helper jobs: spinwatch (restarts locationd and ResolverService when they spin a core), bootlog (first 4 min of oslog per boot),
 # tsample / ptop / oslog for debugging.
 sudo install -d -m 0755 "$R/private/var/local/bin"
-for t in spinwatch tsample ptop oslog mgtool perfstate; do
+for t in spinwatch tsample ptop oslog mgtool perfstate torchd; do
 	[ -f "$U/$t" ] && sudo install -m 0755 "$U/$t" "$R/private/var/local/bin/$t" && echo "tool: $t"
 done
 [ -f "$U/spinwatch" ] && jobs+=(spinwatch)
+[ -f "$U/torchd" ] && jobs+=(torchd)	# the flashlight
 # MobileGestalt answers (Bluetooth's WifiVendor, cellular, haptics, @2x layout): the cache only exists after the first
 # boot, so a boot job applies them whenever the cache is new (userland/jb/sweet-mgfix.sh).
 [ -f "$U/mgtool" ] || { echo "ERROR: no userland/out/mgtool: Bluetooth and cellular need it" >&2; exit 1; }
@@ -468,6 +469,10 @@ J['spinwatch'] = ('/System/Library/LaunchDaemons/com.sweet.spinwatch.plist', {
     'Label': 'com.sweet.spinwatch', 'ProgramArguments': ['/var/local/bin/spinwatch', 'locationd', 'ResolverService'], 'RunAtLoad': True,
     'KeepAlive': True, 'ProcessType': 'Background',
     'StandardOutPath': '/var/local/spinwatch.log', 'StandardErrorPath': '/var/local/spinwatch.log'})
+J['torchd'] = ('/System/Library/LaunchDaemons/com.relish.torchd.plist', {
+    'Label': 'com.relish.torchd', 'ProgramArguments': ['/var/local/bin/torchd', 'serve'], 'RunAtLoad': True,
+    'KeepAlive': True, 'ThrottleInterval': 10, 'POSIXSpawnType': 'Interactive',
+    'StandardOutPath': '/var/local/torchd.out', 'StandardErrorPath': '/var/local/torchd.out'})
 J['mgfix'] = ('/System/Library/LaunchDaemons/com.sweet.mgfix.plist', {
     'Label': 'com.sweet.mgfix', 'ProgramArguments': ['/var/local/bin/sweet-mgfix'], 'RunAtLoad': True,
     'KeepAlive': False, 'POSIXSpawnType': 'Interactive',

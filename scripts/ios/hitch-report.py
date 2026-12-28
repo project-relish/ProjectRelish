@@ -297,6 +297,19 @@ for h in H:
     det[h['cause']][re.sub(r'\d+ ms', '..', h['detail'])] += 1
 b = [sum(1 for h in H if lo <= h['gap'] / 1000 < hi) for lo, hi in ((0, 34), (34, 50), (50, 100), (100, 200), (200, 1e9))]
 print(f'{len(H)} late frames: {b[0]} under 34 ms, {b[1]} of 34-50, {b[2]} of 50-100, {b[3]} of 100-200, {b[4]} longer\n')
+# how much of the drawing threads' CPU time in the late frames was on the small cores (relish75 is to keep them off)
+place = collections.defaultdict(lambda: [0, 0])
+for h in H:
+    main = {(s['tid'], s['name'], 'main thread' if s['how'] in 'Mm' else 'render thread') for s in h['S']
+            if (s['name'] == 'SpringBoard' and s['how'] in 'Mm') or (s['name'] == 'backboardd' and s['how'] in 'Ss')}
+    for tid, nm, what in main:
+        for c in h['C']:
+            if c['tid'] == tid:
+                place[nm + ' ' + what][0] += c['cpu']
+                place[nm + ' ' + what][1] += c['big']
+for k, (cpu, big) in sorted(place.items()):
+    print(f'{k}: {cpu / 1000:.0f} ms of CPU in them, {100 - 100 * big / max(cpu, 1):.0f} % of it on the small cores')
+print()
 print('== causes (ms late in all, frames)')
 for c, t in tot.most_common():
     print(f'{t / 1000:7.0f} ms {cnt[c]:4d}  {c}')

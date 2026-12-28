@@ -2,6 +2,9 @@
 
 ## Unified memory
 
+**2026-12-27, relish-gpu 396 (not tested yet):** done in the driver, not the kernel. See relish-gpu's `darwin_bo.c`, `um_bo_new`. What follows is the first
+attempt, with the driver before relish-gpu.
+
 What we have: `sweet_gpu.c` builds real GPU page tables (`redwood_gpu_map`, `sweet_gpu_map_at` map 4 KiB pages one by one),
 and `BoMap` in SweetAccelerator.cpp already maps any IOMemoryDescriptor segment by segment (imports are the client's own
 XNU pages). So the GPU does not need contiguous or carved memory: unified memory is a kernel allocation change, not an

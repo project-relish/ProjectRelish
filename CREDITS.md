@@ -16,6 +16,9 @@ files sit next to the code. Anything missing here is an oversight: please open a
 | [BearSSL](https://bearssl.org) (Thomas Pornin) | relish-xnu-sm8150 `libkern/crypto/sweet_bearssl` | Kernel AES | MIT |
 | [UniXNU](https://github.com/UniXNU) (zeta) | relish-shim `tools/pac/zeta_userland_pauth.py` | arm64e → arm64 PAC lowering | BSD-2-Clause-Patent |
 | HakiOS (the HakiOS authors) | relish-userland `*/camera`, `*/audio` | Camera and audio services | MIT |
+| [ipatool](https://github.com/majd/ipatool) (Majd Alfhaily) | relish-userland `ios/signd` (fetched at build) | Engine for request signatures | MIT |
+| [Unicorn](https://github.com/unicorn-engine/unicorn) 2.1.4 | relish-userland `ios/signd` (fetched at build) | Runs x86 code for that engine; userland only | GPL-2.0 |
+| HakiOS and Scion (their authors) | relish-userland `ios/signd` (idea, no code copied) | A request signer on the phone | MIT |
 | [ios-flame](https://github.com/NWylynko/ios-flame) (dipa-studio) | relish-userland `*/flame`, `*/wland` | iOS tools, Wi-Fi daemon base | MIT |
 | ios-redfin `phone/hmetal/mesa/air` (Darwin on redwood contributors) | relish-gpu `src/compiler/air` | AIR (Metal bitcode) to NIR frontend, ported to Mesa 26.2 | MIT |
 | ios-redfin `phone/video` and kernel Venus driver (dipa-studio, Darwin on redwood contributors) | ProjectRelish `video/vtvenus`, relish-xnu-sm8150 `bsd/dev/sweet_venus.c` | Hardware video decoding and encoding | MIT |
