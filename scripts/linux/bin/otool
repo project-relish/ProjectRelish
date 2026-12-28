@@ -1,0 +1,2 @@
+#!/bin/sh
+exec "$RELISH_LINUX_TOOLS/env/bin/arm64-apple-darwin20.0.0-otool" "$@"

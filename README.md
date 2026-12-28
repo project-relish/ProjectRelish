@@ -38,6 +38,27 @@ the inputs Relish never ships (Apple's KDK, your phone's stock boot image and fi
 ./build.sh -device hotdogg -os macOS -bootonly -nokernel               # boot-args / device tree / shim changes only
 ```
 
+### Linux (test, branch `linux-test`)
+
+For x86_64 and arm64, no Xcode and no root. **No kernel built on Linux has been booted on a phone yet:** please say how it goes.
+
+```
+sudo apt install build-essential curl git python3 perl bzip2 xz-utils gcc-aarch64-linux-gnu      # Debian, Ubuntu
+mkdir relish && cd relish
+git clone -b linux-test https://github.com/project-relish/ProjectRelish.git
+git clone -b linux-test https://github.com/project-relish/relish-xnu-sm8150.git
+git clone -b testing https://github.com/project-relish/relish-shim.git
+git clone -b testing https://github.com/project-relish/relish-device-hotdogg.git
+git clone -b testing https://github.com/project-relish/relish-device-guacamole.git
+cd ProjectRelish
+bash scripts/linux/setup.sh                                            # once, about 2 GB
+./build.sh -device hotdogg -os iOS,macOS -kernelonly                   # both kernels: needs nothing else
+./build.sh -device hotdogg -os iOS,macOS,Android -bootonly             # a boot image: needs your own files in local.conf
+```
+
+`KERNEL_SDK_BOOTSTRAP` and `MACOS_FIREHOSE` in `local.conf` are not used on Linux. Kernels built there lack some of Apple's memory hardening, which only Apple's
+clang can add (CHANGELOG, 2026-12-28). The GPU driver, the userland tools and the OS roots need a Mac for now.
+
 One boot image holds every OS you list, compressed, behind the boot menu (iOS + macOS together is ~35 MB). The menu
 has an **Options** screen (verbose boot, no Metal, no dock, 4 CPUs, ...) from `boot-options.conf`: switch them on the
 phone, no rebuild. Other options: `-console` (verbose macOS), `-ram NNg`, `-gpuum` (test: GPU memory from system RAM, 10 GiB for

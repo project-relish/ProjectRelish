@@ -16,6 +16,10 @@ files sit next to the code. Anything missing here is an oversight: please open a
 | [BearSSL](https://bearssl.org) (Thomas Pornin) | relish-xnu-sm8150 `libkern/crypto/sweet_bearssl` | Kernel AES | MIT |
 | [UniXNU](https://github.com/UniXNU) (zeta) | relish-shim `tools/pac/zeta_userland_pauth.py` | arm64e → arm64 PAC lowering | BSD-2-Clause-Patent |
 | HakiOS (the HakiOS authors) | relish-userland `*/camera`, `*/audio` | Camera and audio services | MIT |
+| [HakiOS kernel](https://github.com/oosexgang/hakios-xnu-kernel) | ProjectRelish `scripts/linux/include/xnu-type-builtins.h` (idea, no file copied) | Building XNU without Apple's type built-ins | MIT / APSL-2.0 |
+| [bootstrap_cmds](https://github.com/apple-oss-distributions/bootstrap_cmds) (Apple) | ProjectRelish `scripts/linux/setup.sh` (fetched at setup) | mig on Linux | APSL-2.0 |
+| [libdispatch](https://github.com/apple-oss-distributions/libdispatch) (Apple) | ProjectRelish `scripts/linux/setup.sh` (fetched at setup) | The kernel's firehose library on Linux | Apache-2.0 |
+| [cctools / ld64](https://github.com/tpoechtrager/cctools-port) (Apple, ported by Thomas Poechtrager), by conda-forge | ProjectRelish `scripts/linux/setup.sh` (fetched at setup) | Linker and object tools on Linux | APSL-2.0 |
 | [ipatool](https://github.com/majd/ipatool) (Majd Alfhaily) | relish-userland `ios/signd` (fetched at build) | Engine for request signatures | MIT |
 | [Unicorn](https://github.com/unicorn-engine/unicorn) 2.1.4 | relish-userland `ios/signd` (fetched at build) | Runs x86 code for that engine; userland only | GPL-2.0 |
 | HakiOS and Scion (their authors) | relish-userland `ios/signd` (idea, no code copied) | A request signer on the phone | MIT |

@@ -1,0 +1,29 @@
+#!/bin/bash
+# xcrun for Linux: the questions Relish's scripts and XNU's makefiles ask it, and running a tool.
+# The "SDKs" are empty directories: the kernel takes no header from Xcode's.
+B=$(cd "$(dirname "$0")" && pwd); T=${RELISH_LINUX_TOOLS:?run build.sh, or set RELISH_LINUX_TOOLS}; V=${RELISH_SDK_VERSION:-27.2}
+sdk=macosx
+while [ $# -gt 0 ]; do
+	case "$1" in
+	-sdk | --sdk) sdk=$2; shift 2 ;;
+	-verbose | --verbose) shift ;;
+	-show-sdk-path | --show-sdk-path | -show-sdk-platform-path | --show-sdk-platform-path | -show-sdk-version | --show-sdk-version) q=${1##*-sdk-}; shift ;;
+	-find | --find | -f) find=1; shift; break ;;
+	*) break ;;
+	esac
+done
+case "$sdk" in *[iI][pP]hone[oO][sS]*) p=iPhoneOS ;; *) p=MacOSX ;; esac
+plat=$T/sdk/$p.platform; path=$plat/Developer/SDKs/$p$V.sdk
+case "${q:-}" in
+path) mkdir -p "$path/usr/include"; echo "$path"; exit ;;
+platform-path) echo "$plat"; exit ;;
+version) echo "$V"; exit ;;
+esac
+[ $# -gt 0 ] || { echo "xcrun (Linux): nothing to do" >&2; exit 64; }
+t=$1; shift
+for d in "$B" "$T/env/bin" "$T/migroot/bin" "$T/migroot/libexec"; do
+	if [ -x "$d/$t" ] && [ "$t" != xcrun ]; then f=$d/$t; break; fi
+done
+[ -n "${f:-}" ] || f=$(command -v "$t") || { echo "xcrun (Linux): no $t" >&2; exit 72; }
+[ -z "${find:-}" ] || { echo "$f"; exit; }
+exec "$f" "$@"

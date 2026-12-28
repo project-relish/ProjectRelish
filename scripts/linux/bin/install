@@ -1,0 +1,4 @@
+#!/bin/bash
+# install: macOS's -S (replace the file in one step) means something else to GNU's
+a=(); for x in "$@"; do [ "$x" = -S ] || a+=("$x"); done
+exec /usr/bin/install "${a[@]}"

@@ -1,0 +1,12 @@
+#!/usr/bin/env python3
+"""iig for Linux. Apple's DriverKit interface generator is not open source, so what it made of XNU's own .iig files on a
+Mac is kept in the kernel repo (iokit/DriverKit/iig, with the checksum of each source); this copies it into place."""
+import hashlib, os, shutil, sys
+a = sys.argv[1:]
+arg = lambda n: a[a.index(n) + 1]
+src = arg('--def'); d = os.path.join(os.path.dirname(os.path.abspath(src)), 'iig'); b = os.path.basename(src)[:-4]
+sums = dict(reversed(l.split()) for l in open(os.path.join(d, 'SOURCES.sha256')))
+if sums.get(b + '.iig') != hashlib.sha256(open(src, 'rb').read()).hexdigest():
+    sys.exit(f'iig (Linux): {b}.iig has changed since {d} was made: run scripts/linux/iig-save.sh on a Mac')
+shutil.copyfile(os.path.join(d, b + '.h'), arg('--header'))
+shutil.copyfile(os.path.join(d, b + '.iig.cpp'), arg('--impl'))

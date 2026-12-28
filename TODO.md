@@ -61,8 +61,8 @@ Updated 2026-12-10. Phone notes and this file are the same list; this file wins.
   running (harmless so far). Weather widget: to confirm by eye. amsaccountsd is left out on purpose (it signs people in).
 - **Online Siri works (2026-12-25)** with relish-signd: Apple's server takes a login that names no hardware ID and signs nothing
   (InvalidFingerprint with ours, from zerotistic.blog's write-up). By voice too (2026-12-26). Open: Siri's voice files; does the
-  login renew by itself after its three days; the 7 Pro. Before a push: does this part belong in the public repo (the write-up's author kept his
-  code back because of Apple)?
+  login renew by itself after its three days; the 7 Pro. It stays in the public repo (decided 2026-12-28); it can come out
+  later if needed.
 - **Microphone:** relish-userland/ios/adsp/mic.h; captures on the 7T Pro 5G (analog 1, 3, 4). Voice Memos and Siri work (2026-12-26). Open: sound in videos, calls in apps; the gain (12 dB, OnePlus's is 18) is not judged with speech yet: the test recordings were taps on the back of the phone, which clip at either; the first 0.2 to 0.35 s of a recording are silent while it starts; a new root has to get `/var/local/mic.enable` (it holds the input: 8 on the 7T Pro 5G);
   the 7 Pro (same codec, which input is its main microphone is not checked); the roots' daemon and plug-in; macOS; more than one microphone (analog 1 and 4 are there too).
 - **Flashlight:** works on the 7T Pro 5G (2026-12-26, brightness fine as it is). Open: the 7 Pro, and flash with photos (the strobe).
@@ -80,6 +80,9 @@ Updated 2026-12-10. Phone notes and this file are the same list; this file wins.
 - **Focus pixels (2026-12-26, relish80):** they work (a line of 0.975, 0.030 pixels a step). To test: focuses of 10 to 25 frames, and the log's "usually N off" (steps
   between where they sent the lens and the sharpest place: under 6 and the fine check is left out). What is learned is in `/var/tmp/sweetcam.pd` on the phone. After that: the telephoto and the front camera (their module files say whether
   they have such pixels), the 7 Pro (the same sensor), macOS (its ISP.mediacapture does not read them yet).
+- **Building on Linux (2026-12-28, branch linux-test):** `build.sh` makes kernels and boot images on Linux. To do: boot the first one (hotdogg-boot_b-ios-macos-android-linux1.img); look for zone or kalloc panics
+  first, since types count as "pointers and data" there and Apple's kexts were built with the real thing. Then the GPU driver and the userland tools (they need the iOS SDK's headers and
+  stubs, which Apple licenses for Macs only), then the roots (hdiutil and APFS images).
 - **OnePlus 7 Pro (guacamole):** relish68 runs iOS with the sensors, rotation, video, wake and GPU driver (2026-12-24). To test: an APFS root,
   macOS from Relish's build, and everything since relish68 (2026-12-28): the driver (396 or newer) goes in first without a respring, then the kernel with
   `--unified`, then the helpers, camera, flashlight, microphone, signd and the Relish app (`scripts/ios/*-install.sh`).

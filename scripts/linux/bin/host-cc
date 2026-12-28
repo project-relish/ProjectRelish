@@ -1,0 +1,13 @@
+#!/bin/bash
+# The compiler for XNU's own build helpers (SETUP/), which run here: this machine's, without the macOS flags.
+B=$(cd "$(dirname "$0")/.." && pwd); a=(); lib=()
+while [ $# -gt 0 ]; do
+	case "$1" in
+	-isysroot) shift ;;
+	-mmacosx-version-min=*) ;;
+	-lstdc++) lib+=("$1") ;;
+	*) a+=("$1") ;;
+	esac
+	shift
+done
+exec cc -w -D_GNU_SOURCE -I"$B/include" -idirafter "${SRCROOT:-.}/EXTERNAL_HEADERS" -include "$B/include/relish-host.h" "${a[@]}" ${lib[@]+"${lib[@]}"}

@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-28 (branch linux-test): kernels and boot images build on Linux
+- `./build.sh` runs on Linux (x86_64 and arm64) after `bash scripts/linux/setup.sh` once: no root, no Xcode, about 2 GB. It installs clang 21 and Apple's open source linker and object
+  tools (ld64, cctools) from conda-forge and builds mig from Apple's source. `scripts/linux/bin` stands in for xcrun, ditto, plutil and the like. The kernel takes nothing from Xcode's SDK.
+- `./build.sh -device hotdogg -os iOS,macOS -kernelonly` compiles both kernels with nothing but the repos: the kernel SDK (KERNEL_SDK_BOOTSTRAP on a Mac) is made from Apple's libdispatch source
+  (`scripts/linux/kernel-sdk.sh`). A boot image still needs your own files in local.conf, as on a Mac: the KDK, the phone's stock boot image and firmware, the device tree, iOS's kernelcache. Checked against the Mac's relish99: the same 27,801 exported symbols, the same segments, the same exported headers, the same prelink. **Not booted yet.**
+- What differs: only Apple's clang can describe a type's layout to the kernel's allocator and add its bounds checks, so a kernel from Linux has less hardening against memory bugs. Mac builds are as before.
+- `iig` (DriverKit's interface generator) is not open source: what it makes of XNU's own .iig files is kept in the kernel repo (`iokit/DriverKit/iig`); after changing one, `scripts/linux/iig-save.sh` on a Mac.
+- Kernel source: makesyscalls.sh, the SHA-256 code, OSData.h and OSKext.cpp no longer assume Apple's awk and clang.
+- Not on Linux yet: the GPU driver, the userland tools, the OS roots.
+
 ## 2026-12-28 (testing): graphics memory, and the glass looked into (relish-gpu 397-401)
 - relish-gpu 399 (works): backboardd held 3.3 GB of graphics buffers soon after a respring, 1.0-1.3 now. Freedreno's store of idle buffers stops at 384 MB, idle heap textures at 128 MB a heap.
   With Minecraft open 44 % of the memory is free instead of 26.

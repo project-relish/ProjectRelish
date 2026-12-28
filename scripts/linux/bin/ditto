@@ -1,0 +1,5 @@
+#!/bin/sh
+# ditto SRC DST for Linux: copy SRC's contents into DST
+[ $# -eq 2 ] || { echo "ditto (Linux): SRC DST only" >&2; exit 64; }
+if [ -d "$1" ]; then mkdir -p "$2" && exec cp -a "$1/." "$2/"; fi
+mkdir -p "$(dirname "$2")" && exec cp -a "$1" "$2"
