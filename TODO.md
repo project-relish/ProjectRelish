@@ -412,6 +412,13 @@ Order: UFS first (testing), then the rest below. Reasoning is in the 2026-12-21 
   cosmetic, leave it)
 - IPA installer (iOS): unencrypted IPAs only; refuse App Store-encrypted ones. relish-install: ldid ad-hoc sign keeping the
   app's entitlements, then installd (sweetcsoff / AMFI op 96). Later an "Open in → Install" app, then ideviceinstaller
+  - Two switches per app at install, changeable later (sign again): **More memory** and **JIT**. No StikDebug, no computer. From reading the kernel (2026-12-28), not tried:
+    - More memory: sign with `com.apple.developer.kernel.increased-memory-limit` and `extended-virtual-addressing`. The first does nothing until the kernel has a value for it:
+      `kern.entitled_max_task_pmem` is 0 unless `/defaults` in the device tree (or the boot argument) sets it. Choose it per phone (8 and 12 GB), below what the GPU, WindowServer
+      and SpringBoard need.
+    - JIT: MAP_JIT with read+write+execute looks open to every app already (our AMFI has no map_anon check). Refused: write+execute without MAP_JIT, and execute without
+      write on a MAP_JIT mapping. The switch marks the app (`get-task-allow`, `dynamic-codesigning`) and the kernel sets CS_DEBUGGED for it, which is what emulators look for, and lets its map
+      use the older ways. Only for marked apps. Test with one program for each way (MAP_JIT, write then execute, two mappings of one page), then a real emulator.
   - OpenGL apps: iOS's own OpenGL ES (GL on Metal, AppleMetalGLRenderer) on our Metal driver, instead of ANGLE per app (scripts/ios/angle-app.sh):
     works 2026-12-26 (relish-gpu 382 with kernel relish73): all 19 test pictures right, Balatro and Geometry Dash World without ANGLE, Cut the Rope
     has its levels. Left: the kernel scaler's turned copy takes 1.7 ms a frame, 1.1 of it the cache flush, row by row. Test: `scripts/ios/gl-test.sh PHONE_IP` compares 19 drawings with an Apple
@@ -421,7 +428,29 @@ Order: UFS first (testing), then the rest below. Reasoning is in the 2026-12-21 
     glSampleCoverage, smooth points, sample alpha to coverage, gl_VertexID of client-memory vertices drawn out of order.
   - iCloud/Game Center apps (Minecraft): cloud daemons report "no account" cleanly
   - Experiment: unencrypted iOS apps on macOS via iOSSupport
+- Sileo and tweaks (iOS; idea 2026-12-28, not tried). Liter8 (github.com/Xplo8E/Liter8, MIT, iPhone 11) has Sileo and ElleKit's hooks working on 27.2.1: study it. Rootless packages only
+  (`/var/jb`, iphoneos-arm64), and only tweaks with arm64 code (arm64e-only ones cannot load).
+  - Have: the Procursus rootless bootstrap in `/var/jb` (SSH comes from it), and dyld accepts DYLD_INSERT_LIBRARIES (used for single services).
+  - Need: Sileo and ElleKit installed; a loader that adds ElleKit to every app and SpringBoard as they start; the kernel allowing changes to loaded code (C function hooks) in processes that get
+    tweaks: the same work as the JIT switch above, do both together.
+  - Safe mode from the first version: after a few SpringBoard crashes in a row the loader starts it without tweaks. In the Relish app: one switch for all tweaks and one per app.
+  - Order: JIT switch, ElleKit in one app, SpringBoard, Sileo. Many Home Screen tweaks for older iOS versions will not work on 27.
 - Local SEP features in software (keychain/Local Items, data-protection keys, LocalAuthentication): extend SweetKeyStore
+
+### Update server and the Relish app's updates (design 2026-12-28, nothing built)
+A server that each user runs on their own Mac or Linux computer (`relish-server`, around build.sh and the install scripts). Nobody hosts Apple's files: it takes the IPSW from Apple itself.
+- **Only the phone starts anything.** The server waits; it builds, downloads and checks only when a paired phone asks.
+- Pairing once by QR code; the phone then trusts only that server's signature, and the server only that phone. Requests are a fixed list with fixed options, never a command to run.
+- A request gives a job number; the phone asks for its progress, so it can be locked meanwhile. No server: the app says it cannot reach it.
+- Boot image: the phone sends its model, installed systems (iOS, macOS, Android), versions and options (default system, -v). The server builds that, or gives the one it has. The app checks hash and
+  model, writes boot_b, reads it back, asks to restart. Needs a way to write boot_b from iOS that the kernel limits to boot_b.
+- iOS version: "I have 27.2, what can I have?" Answers: **supported** (tested on this model), **might work** (all patches fit, never booted), **not yet** (with the patches that do not fit: also our
+  porting list). Checking a new version means downloading it: ask first. Build on the server; the phone gets only changed files, writes them to a second system volume and switches at the restart.
+  Send files with owners and modes, not a disk image: Linux cannot reliably write APFS.
+- GPU driver, helpers and the app itself the same way, no flashing. IPAs from a folder on the server.
+- Linux: kernel and boot image build there (branch linux-test, not booted) and HFS+ roots (docs/hfs-roots.md, 2026-12-28; to test: a whole IPSW, a phone); driver and helpers still need Apple's tools, so a server on Linux
+  needs them ready made. An HFS+ root goes over as a whole image.
+- Order: server with driver and helpers, IPAs, boot images, iOS versions.
 
 ## GPU and memory (shared iOS/macOS)
 - Unified memory, replacing the sweet_gpu.c pool (docs/gpu-memory-and-display.md):

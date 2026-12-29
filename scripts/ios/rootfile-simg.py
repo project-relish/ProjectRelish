@@ -11,6 +11,7 @@ are all zero, DONT_CARE everywhere else, so `fastboot flash userdata OUT.simg` w
 2026-12-07: the zero blocks are written too (FILL chunks cost 16 bytes each). Leaving them out was only exact on a
 freshly zero-filled apple.img: on a reflash the previous root's data stayed in them, and launchd crashed in dyld
 (cs_invalid_page) on file pages that should have been zeros.
+2026-12-28: an HFS+ volume too (mkios27root-mac.sh with ROOTFILE_MAP). Its bitmap says which blocks it uses; the free ones are left alone.
 """
 import struct, sys
 
@@ -28,6 +29,17 @@ assert csize % BS == 0 and csize <= fbytes, f'container {csize} bytes does not f
 # physical runs to write: (phys_block, count, logical_block), only non-zero data
 runs = []
 ZB = bytes(BS)
+bitmap = None
+cont.seek(1024)
+vh = cont.read(512)
+if vh[:2] in (b'H+', b'HX'):
+    assert struct.unpack_from('>I', vh, 40)[0] == BS and struct.unpack_from('>I', vh, 44)[0] * BS == csize, 'the HFS+ volume and its image differ in size'
+    assert csize == fbytes, f'the HFS+ volume has {csize} bytes, the root file {fbytes}: they must be the same'
+    bitmap = b''
+    for i in range(8):
+        st, n_ = struct.unpack_from('>II', vh, 128 + 8 * i)
+        cont.seek(st * BS)
+        bitmap += cont.read(n_ * BS)
 for lg, ph, cnt in ext:
     k = 0
     while k < cnt and (lg + k) * BS < csize:
@@ -37,6 +49,8 @@ for lg, ph, cnt in ext:
         for j in range(step):
             kind = 'fill' if buf[j * BS:(j + 1) * BS] == ZB else 'raw'
             lb, pb = lg + k + j, ph + k + j
+            if bitmap is not None and not bitmap[lb // 8] & 0x80 >> (lb % 8):
+                continue
             if runs and runs[-1][3] == kind and runs[-1][0] + runs[-1][1] == pb and runs[-1][2] + runs[-1][1] == lb:
                 runs[-1][1] += 1
             else:

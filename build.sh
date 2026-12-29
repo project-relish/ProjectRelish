@@ -14,6 +14,8 @@
 #   -ram NNg       RAM size passed to the device tree (default: the tree's own default)
 #   -gpuum         unified GPU memory test: the GPU pool's high range goes to XNU (10 GiB on 12 GB) and GPU buffers
 #                  come from system RAM (device tree, as sweetgpuum=2 would); the pool keeps only its low ranges
+#   -iosroot KIND  where iOS's root is: partition (HFS+ on a partition of its own), file (APFS in a file on userdata) or hfsfile
+#                  (HFS+ in that file: no part of Apple's APFS is needed); default: the manifest's IOS_ROOT
 #   -name vN       image version name (default: date-time)
 #
 # On a Mac with Xcode, or on Linux (x86_64, arm64) after running `bash scripts/linux/setup.sh` once.
@@ -32,14 +34,15 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; top="$(dirname "$here")"
 die() { echo "build.sh: $*" >&2; exit 1; }
 step() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
-usage() { sed -n '4,17p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+usage() { sed -n '4,19p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
 
-DEV= OSN= RAM= VNAME= BOOTONLY=0 ROOTONLY=0 NOKERNEL=0 KERNELONLY=0 CONSOLE=0 GPUUM=0
+DEV= OSN= RAM= VNAME= IOSROOT= BOOTONLY=0 ROOTONLY=0 NOKERNEL=0 KERNELONLY=0 CONSOLE=0 GPUUM=0
 while [ $# -gt 0 ]; do
 	case "$1" in
 	-device) DEV=${2:?}; shift 2 ;;
 	-os) OSN=${2:?}; shift 2 ;;
 	-ram) RAM=${2%[gG]}; shift 2 ;;
+	-iosroot) IOSROOT=${2:?}; shift 2 ;;
 	-name) VNAME=${2:?}; shift 2 ;;
 	-bootonly) BOOTONLY=1; shift ;;
 	-rootonly) ROOTONLY=1; shift ;;
@@ -214,18 +217,20 @@ ios_kernel() {
 }
 
 # ---------------------------------------------------------------- iOS payload
-# IOS_ROOT (manifest): file = an APFS root file on userdata (default); partition = an HFS+ root on its own partition
-# (the boot-args' ufsroot=): no extent map, and no APFS to prelink.
+# IOS_ROOT (manifest, or -iosroot): file = an APFS root file on userdata (default); partition = an HFS+ root on its own partition
+# (the boot-args' ufsroot=, else IOS_PARTITION, else ios27): no extent map, and no APFS to prelink; hfsfile = HFS+ in the root file: the map, no APFS.
+# The boot-args follow it: ufsroot=, and sweetapfstest=1 only with APFS.
 ios_boot() {
 	need RELISH_RESEARCH RELISH_DTB
 	local w=$BUILD/$DEV-ios-$VNAME pk map=()
 	rm -rf "$w"; mkdir -p "$w/prelink"
-	if [ "${IOS_ROOT:-file}" = partition ]; then
-		grep -q "ufsroot=userdata" "$DEVR/$IOS_BOOTARGS" && die "$DEV: IOS_ROOT=partition, but $IOS_BOOTARGS says ufsroot=userdata"
+	local root=${IOSROOT:-${IOS_ROOT:-file}}
+	case "$root" in partition | file | hfsfile) ;; *) die "iOS root \"$root\": partition, file or hfsfile" ;; esac
+	if [ "$root" != partition ]; then need IOS_MAP; map=(--rootfile-map "$IOS_MAP"); fi
+	if [ "$root" != file ]; then
 		pk=$IK
 	else
-	need IOS_MAP IOS_APFS_RESEARCH
-	map=(--rootfile-map "$IOS_MAP")
+	need IOS_APFS_RESEARCH
 	step "iOS: APFS + corecrypto prelink (from iOS 27.2's own kernelcache, $IOS_APFS_RESEARCH)"
 	python3 "$here/scripts/ios/apfs-prelink.py" --kernel "$IK" --symbols "$IK" \
 		--kernelcache "$IOS_APFS_RESEARCH/24B119__iPhone15,2/kernelcache.release.iPhone15,2" \
@@ -245,13 +250,18 @@ ios_boot() {
 	local args
 	args=$(sed 's/#.*//' "$DEVR/$IOS_BOOTARGS" | tr -s ' \n\t' ' ' | sed 's/^ //; s/ $//')
 	args=${args//@TIME@/${RELISH_TIME:-$(date +%s)}}
+	local where; where=$(echo " $args " | sed -n 's/.* ufsroot=\([^ ]*\) .*/\1/p')
+	if [ "$root" != partition ]; then where=userdata; elif [ "$where" = userdata ] || [ -z "$where" ]; then where=${IOS_PARTITION:-ios27}; fi
+	args=$(echo " $args " | sed 's/ ufsroot=[^ ]*//g; s/ sweetapfstest=[^ ]*//g; s/^ //; s/ $//')" ufsroot=$where"
+	[ "$root" != file ] || args="$args sweetapfstest=1"
+	echo "iOS root: $root ($where)"
 	[ -z "${IOS_EXTRA_ARGS:-}" ] || args="$args $IOS_EXTRA_ARGS"
 	[ ${#args} -le 607 ] || die "iOS boot-args are ${#args} bytes; maximum is 607"
 	echo "boot-args (${#args} bytes): $args"
 
 	step "iOS payload"
 	local extra=()
-	[ "${IOS_ROOT:-file}" = partition ] || extra=(--extra-segments "$w/prelink/extra-segments.json")
+	[ "$root" != file ] || extra=(--extra-segments "$w/prelink/extra-segments.json")
 	python3 "$SHIMR/tools/mkpayload.py" "$pk" "$w/ios.adt" "$w/payload-ios.bin" --cmdline "$args" ${extra[@]+"${extra[@]}"}
 	PAYLOADS="ios=$w/payload-ios.bin $PAYLOADS"     # iOS first, like the menu
 }

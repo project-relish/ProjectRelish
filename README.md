@@ -130,6 +130,8 @@ Test clips with reference CRCs: `scripts/ios/venus-clips.sh` (needs ffmpeg; outp
 
 `bash scripts/commit-all.sh "MESSAGE"` commits every Relish repo at once (checks for files that must stay out first), `--push` pushes them.
 
+iOS roots, also on Linux, on a partition or in a file: [docs/hfs-roots.md](docs/hfs-roots.md).
+
 ## Contributing
 
 Porting Relish to another phone, or fixing something: see [CONTRIBUTING.md](CONTRIBUTING.md) and the
