@@ -90,9 +90,21 @@ the phone `mdplayer probe|test`). From relish56 the kernel does it on iOS (`sysc
 From relish57 it scans the decoded picture at its full size, not CoreAnimation's smaller copy.
 Stutter: `sh scripts/ios/hitch.sh PHONE_IP` (relish58+) records late frames while you use the phone and reports what caused them.
 
-`bash scripts/ios/helpers-install.sh PHONE_IP` builds and installs the Wi-Fi, sound, sensor, Bluetooth and brightness programs (from the next boot).
+`bash scripts/ios/helpers-install.sh PHONE_IP` builds and installs the Wi-Fi, sound, sensor, Bluetooth and brightness programs (from the next boot). It also turns on the row in Settings > Wi-Fi > (i) that says 2.4 or 5 GHz.
+`bash scripts/ios/carplay-log.sh PHONE_IP` records what iOS does while a CarPlay screen connects.
 
 `bash scripts/ios/app-install.sh PHONE_IP` installs the Relish app (relish96+): resolution, refresh rate, speed and battery settings on the Home Screen, after the next restart.
+It also installs apps from IPA files (unencrypted ones; App Store downloads are refused), signed on the phone itself, with three switches per app: more memory, JIT (relish100+, not tested yet), and System app. An app is a user app unless that last one is on: the Home Screen can delete it, with its data. Apps put into /Applications by hand can be moved with the same switch.
+`bash scripts/ios/app-install.sh --build` only compiles it.
+Logs and free space: `relish-clean`, installed with the app, keeps iOS's and our logs short by itself and warns when under 1.6 GB is free; by hand in the app under Storage, or `relish-clean status|now` on the phone.
+HEIC pictures (not tested on a phone yet): `bash scripts/ios/heic-install.sh PHONE_IP`, back with `PHONE_IP remove`; needs FFmpeg 8.1 built for iOS (`FFMPEG=FOLDER`) and the Venus decoder installed. Its test on a Mac: `video/heic/tests/run.sh`.
+
+**Updates over Wi-Fi** (testing, relish105+): `server/relish-server pair` on the Mac shows an address and a code for the Relish app (Updates > Update server); `server/relish-server run` then waits for the phone. Boot images, the
+graphics driver, helpers and your own IPA files come through it. It serves only your own builds. Without it everything works as before, with fastboot and the scripts.
+App icons that came out wrong: `bash scripts/ios/icons-fresh.sh PHONE_IP` makes iOS draw all of them anew; `icons-look.sh` records what the graphics driver draws them with. `notif-log.sh` records what iOS does when an app asks about notifications.
+**Sileo** is not installed by default: Relish app > Sileo and tweaks.
+iOS roots, also on Linux, on a partition or in a file: [docs/hfs-roots.md](docs/hfs-roots.md).
+macOS: `bash scripts/macos/macos27-helpers-install.sh PHONE_IP` (Wi-Fi, sound, Bluetooth, brightness; `--build` only compiles, `--log` after a restart), `sh ../relish-userland/macos/dock/install-dockd.sh guacmac PHONE_IP` (monitors).
 
 Battery use with the display off: `bash scripts/ios/sleep-test.sh PHONE_IP` (relish95+), then unplug and lock the phone for 8 minutes; `--log` shows the result.
 Flashlight (works on the 7T Pro 5G): `bash scripts/ios/flashlight-install.sh PHONE_IP` lights the LEDs, installs it and asks for a respring; `--check` says what each side did.
@@ -108,8 +120,6 @@ Hardware encoding goes through VideoToolbox's encoder slot (`vtvenc`, installed 
 Test clips with reference CRCs: `scripts/ios/venus-clips.sh` (needs ffmpeg; output in the gitignored `research/video/`).
 
 `bash scripts/commit-all.sh "MESSAGE"` commits every Relish repo at once (checks for files that must stay out first), `--push` pushes them.
-
-iOS roots, also on Linux, on a partition or in a file: [docs/hfs-roots.md](docs/hfs-roots.md).
 
 ## Contributing
 

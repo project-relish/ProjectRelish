@@ -1,5 +1,63 @@
 # Changelog
 
+## 2026-12-28 (testing): GPU drivers 425 to 430, first evening on relish107
+- 424 was the first of 402 to 424 on a phone: black behind app names, at rounded corners and wherever else a shader blends over what is there. 419 read the target at a wrong place (patches/mesa/0053 in relish-gpu). Fixed in 425.
+- No app icons and a frozen App Library: a bicubic sampler was refused, and the icon service crashed for it. 426 takes it as linear. Fixed.
+- `scripts/ios/icons-look.sh` (every picture the driver draws icons with) and `icons-fresh.sh` (iOS draws all saved icons anew: spoiled ones stay after the driver is fixed).
+- Drivers 429 and 430: app icons came out without their pictures (Photos, Health, App Store, Settings) when iOS drew them anew: the shader for an icon's layers was refused. Fixed in 430.
+- Driver 428: Core Image's image resizing (app icons, photo analysis) was refused. Not tested on a phone yet.
+- Photos quit when opened: a shader that copies a list of textures was refused. 427, works.
+- Wi-Fi: 802.11n works on the phone (2.4 GHz). With a router that has both bands, 5 GHz is taken now unless its signal is under -70 dBm; not tested yet.
+- Relish app: an icon of its own for dark mode, as bright as the light one (`Assets.xcassets`, built with Xcode's actool). Not tested yet.
+- Apps from IPA files become **user apps**, which the Home Screen can delete; until now they were system apps in /Applications. The container service makes a folder for each, and LaunchServices takes it from installd. If a step fails the app stays in /Applications. `relish-ipa user BUNDLEID` does it for one installed before. Works: Delta installs, opens and is deleted from the Home Screen (2026-12-29). Registering is done once now instead of twice; what each step took is in the helper's log.
+- YouTube asks about notifications once instead of at every start, now that it is a user app.
+- Relish app: a **System app** switch for each app, off for a new one. For an installed app, also one put there by `resign-app.sh`, it moves it either way when "Apply" is tapped; the data stays. Moving an app to the user apps works (2026-12-29).
+- Relish app, installing an IPA: the page froze at "Reading" although the app was installed (a progress bar as a table cell's accessory view: endless layout; now a spinner and the percentage as text), and it now says so when iOS does not accept the app. An app that iOS does not take by itself is registered by building the app lists anew. Works: Delta installs from its IPA and opens (2026-12-29).
+- Works on the phone: 802.11ac at 80 MHz, screen recording (37 pictures a second, none lost, no flicker), Photos.
+- **The whole phone crashed 4 to 5 minutes after the start (relish107, twice): the 5G modem's GPS**, when `wland gps5g` woke the modem's link for the second time. Off for now: `/var/local/gps5g.off` on the phone. Since 2026-12-29 the helpers leave it off by themselves; it runs only when `/var/local/gps5g.on` is there.
+
+## 2026-12-28 (testing): logs kept short, HEIC pictures, Wi-Fi with broadcast-only DHCP (helpers and app, no new kernel); not tested on a phone yet
+- **Logs no longer fill the iOS root.** `relish-clean` (relish-userland/ios/settings), run by relish-settingsd after the start and every hour, at once when little is free: iOS's log store down to 400 MB (120 when under 1.6 GB is free), crash reports older than 7 days, our own logs over 8 MB emptied
+  with the last 512 KB kept in NAME.old. From a fixed list, never through a link, never a file somebody has open, except logs that every writer appends to. wland, adspd, slpid, btbridge, sweet-displayd and sweet-gnssfeed also keep their own log short (`wland/logcap.h`).
+- **A warning well before the disk is full** (under 1.6 GB; again under 0.5 GB), once a day on the screen and at the top of the Relish app, which has a Storage part now: free space and "Clean up".
+- **HEIC pictures** were all black. `video/heic`: a second HEVC decoder for VideoToolbox that only does picture tiles, with FFmpeg. `scripts/ios/heic-install.sh PHONE_IP`, undone with `remove`. The video decoder only got the lines that load it.
+- **Wi-Fi: a DHCP server that answers by broadcast** made wland give up 802.11n/ac after 8 s. The cause was wland's own check, not the group key and not the reception: it asks "does anything come back?" and only counted frames to the phone's own address. An offer or lease to us now
+  shows that what we send arrives; from then on it waits for an answer that must come to us alone (the router's), so a link that is really broken is still found. A network where nobody answers without n/ac either is no longer held at 802.11a/g for an hour.
+- **Other Wi-Fi faults**: a handshake that fails only with n/ac is tried once without before iOS hears "wrong password"; joining or leaving while wland was on its way back by itself left iOS thinking the old link was up; marks among an access point's rates were sent back as rates;
+  a scan whose end never came held up every join; two firmware messages were read past their end; `wland gps5g` ran on for good when sweet-gnssfeed died, and kept the next one out. `/var/local/wifi-legacy` works as before.
+- **Measured** (on a Mac): the cleaner 28 checks, on a full disk too; Wi-Fi 37 checks and 200,000 made-up frames (`wland/tests/radio-sim.sh`), of which the old code fails nine and reads past a buffer; HEIC in this Mac's own VideoToolbox: 12 pictures (one tile, many, odd sizes, turned, alpha, 10-bit,
+  24 megapixels) with every pixel as Apple's decoder makes it, 4,160 damaged files that all end, video unchanged. **Guesses**: that iOS uses the tile decoder as macOS does, that the warning shows on the phone, how fast big pictures are there.
+- The test for broadcast-only DHCP was wrong too: it sent 20 broadcasts of nobody in particular, which prove nothing. It sends a real DHCP exchange now, and checks that such noise is not taken for an answer.
+- TODO.md is sorted anew; what is finished is in docs/history.md.
+
+## 2026-12-28 (testing): macOS undocked by the GPU, screen recording, a review of the day's code (relish107); not tested on a phone yet
+- **macOS on the phone's own screen**: frames copied by the GPU and a hardware cursor, as docked since relish106. On by default; `kern.sweet_fb_panel_gpu=0` and `kern.sweet_fb_panel_cursor=0` switch each off at run time, `kern.sweet_fb_panel_frames`
+  counts. It goes back to the CPU by itself when a flip is not taken in 100 ms, copies do not end or come out wrong (the first 30 are compared), or the display is set up in a way it does not know.
+- **iOS screen recording** waits until the GPU has finished a picture before it is read (30 ms at most, 4 ms for drawing not handed to the GPU yet; not for pictures from the camera, the decoder or the CPU), reads it cached, and no longer holds the
+  video chip's lock while copying. `kern.sweet_capture`: pictures, who made them, size, waits, timeouts, copy times, pictures a second. The encoder takes at most 2560x1440: larger recordings are not encoded by hardware.
+- **Review, fixed** (found by reading and with pretend hardware):
+  - Kernel: USB-C power: a wait for the dock that ended another way (its capabilities, a reset) was not ended properly, a refused request dropped the contract in force; the SDX55's link: a bad packet left its reader waiting, an answer could be taken for another command's, a register read with the link off could hang the phone; boot_b is looked for on every storage unit, not only the root's, and nothing but
+    boot_b can be written; the root's size after that change; touching the trackpad while it coasts could hang; apps' JIT permission was undone by the way iOS starts apps, so it never worked; a failed Wi-Fi read is tried again.
+  - Wi-Fi: one failed join kept a network at 54 Mbit/s; a forged first handshake message could end a working connection; send slots whose answer never came were lost; GPS on the 7T Pro switches its link off only when it is at rest.
+  - Relish app: boot_b's header is written only after the rest has reached the storage; no restart while an update is written; incomplete images are refused; tweaks' crash counter covers 15 minutes and is on the disk before a tweak loads; the updater compiles for iPhone.
+  - Dock tool: a failed change of mode lets go of the display; only real failures are remembered; impossible timings are refused. relish-server: incomplete images are not offered, the driver's archive is made once at a time.
+- **Measured** (on a Mac): display 343 checks with 11 planted faults found, USB-C power 2054, recording with the thread and address checkers, 200,000 made-up Wi-Fi frames (one case fails: broadcast-only DHCP, see TODO), 1.2 million damaged apps. **Guesses**: all of it on real
+  hardware; that boot_b is on unit 4; that the missing wait is what makes recordings flicker.
+- `scripts` in relish-gpu: `tools/m5/macos-black.sh IP` says over SSH why macOS shows nothing. Built for the 7T Pro 5G and the 7 Pro.
+
+## 2026-12-28 (testing): macOS docked, frames copied by the GPU, a hardware cursor (relish106); not tested on a phone yet
+- A docked frame is copied by the GPU straight into the hidden DisplayPort buffer and shown when the copy is done. The CPU copied every frame twice. The desktop must fill the screen unscaled; over it one small layer is allowed (up to 256x256):
+  macOS sends its cursor that way, so nearly every frame has two. Anything else (more layers, scaling, video, a copy that fails): by the CPU as before.
+- **The cursor has display pipes of its own** (DMA2, and DMA3 for the right half when two mixers draw). When only the cursor moved or changed, nothing is copied. "Only the cursor" means: the same desktop surface at the same place, no CPU
+  write to it, no GPU job of WindowServer's since, nothing from the scaler; else it is copied. Drawing that arrives late is caught by the vsync timer. No pipe free, or no room for its buffers: the CPU blends the cursor into the frame.
+  At 1920x1200 there is only room for cursors up to 128x128; larger ones are blended.
+- The wait for the last flip sleeps now, in the kernel's own thread; the vsync timer no longer takes a frame that thread is waiting with. After a change of refresh at the same size the desktop is drawn again at once.
+- `sysctl kern.sweet_fb_dp_frames`: frames by the GPU, for the cursor alone, by the CPU and why, cursors blended, time from swap to flip; any write starts it again. `kern.sweet_fb_dp_cursor=0`: no hardware cursor. `kern.sweet_fb_dp_gpu=0`: CPU copies.
+- **Measured** (on a Mac, the real functions with a pretend GPU and display controller, 266 checks; six planted faults are all found): the picture is right at 1920x1080, 1920x1200, 2560x1440 and 3840x1080, one and two mixers, the cursor anywhere,
+  across the middle and over every edge; no buffer on screen is written; undocking and mode changes take the cursor off first. **Guesses**: that DMA2 and DMA3 work like DMA0 on the phone (register values from the working video layer and Linux),
+  how long the GPU takes (1 to 2 ms at 2560x1440), and that WindowServer sends the same desktop surface when only the cursor moves. Older, measured on a phone: 3.4 ms a frame by the CPU at 1920x1080.
+- iOS's code is unchanged (compared after the preprocessor's choice of system). Built for the 7T Pro 5G and the 7 Pro.
+
 ## 2026-12-28 (testing): iOS roots on Linux, HFS+ in a file on userdata; not tested on a phone yet
 - **`scripts/ios/mkios27root-mac.sh` runs on Linux** and makes HFS+ roots there: `mkhfs.py` writes the volume itself (case-sensitive, journaled, hard links), so nothing is mounted and no driver is needed. APFS roots still need a Mac.
 - **`./build.sh -iosroot partition|file|hfsfile`**: `hfsfile` is new, HFS+ in the root file on userdata (`ROOTFILE_MAP=` for the root script). `rootfile-simg.py` leaves an HFS+ volume's free space alone, so the flash is small.
@@ -19,6 +77,7 @@
   does not come up is left for the first and not offered again (`/var/local/dp/skip-modes`).
 - **macOS ultrawide monitors**: 3840x1080 is offered too (any mode up to 4096 wide that fits the kernel's 18 MB buffer), drawn in two halves, up to 120 Hz (99.7 % of what the dock's two lanes carry, with CVT-RB2 timing); chosen in Displays, never the mode a monitor starts with.
   `dpaux dock mode=3840x1080@90` tries a rate the monitor does not list. Checked with a made-up monitor only. 3440x1440 and 5120x1440 do not go (buffer).
+- **macOS docks with four video lanes** use all four (`dpaux`; two before, whatever the dock had), and two when four do not come up. Not tried: no such dock here.
 - Checked off the phone: the server with a pretend phone (31 checks) and the phone's program with the real server (31, with files changed on the way), the Sileo installer with pretend repositories, the crash counter, the mode
   list with a made-up monitor; every changed kernel file compiles for iOS and macOS. The Objective-C programs were only checked against stand-in headers.
 
@@ -42,11 +101,13 @@
 - `scripts/ios/carplay-log.sh PHONE_IP`: records what iOS does while a CarPlay screen connects.
 - Checked off the phone: the kernel files compile for iOS and macOS; the address reader finds the address in a copy of a 7 Pro's `persist`; the order of the station's steps in a small test.
 
-## 2026-12-28 (testing): more Metal functions, less CPU work a draw (relish-gpu 406-421); not tested on a phone yet
+## 2026-12-28 (testing): more Metal functions, less CPU work a draw (relish-gpu 406-424); not tested on a phone yet
 - **406-409, 415**: argument buffers, several threadgroup buffers in one kernel, dispatches whose size the GPU reads, clip distances, compare-exchange, the viewport and layer in a fragment function, render passes without attachments,
   writes to cube textures. 21,566 of the 25,326 functions in this Mac's own libraries are translated (19,885 with 405), none lost.
 - **416**: tessellation. Its shaders give the same results as this Mac's GPU; the picture has not been seen on a phone.
 - **417-421**: running out of GPU memory fails cleanly instead of ending the process; about a fifth of the GPU's setup work for every draw; cube texels in kernels, the triangle's number in fragment functions.
+- **422-424, wrong results fixed** (found by running Apple's shaders on a Mac's GPU and through our compiler): a function that returns a struct with arrays or matrices in it gave them back undefined (two camera kernels of iOS had lost most of their
+  code; the raw picture's color smoothing); a number too large for 8 or 16 bits wrapped around (300 became 44, now 255; 82 of 1,067 recorded iOS pipelines contain such a conversion); atomic subtraction, byte swaps and rotations by a variable.
 - 506 of iOS's own fragment shaders compared with this Mac's GPU: no fault found in our compiler.
 - **410-414**: less work around every draw. On the Mac, with a pretend GPU, about 11% less CPU time a draw; not measured on a phone.
 - Each change can be left out of a build (`relish-gpu/flags.sh`). Not there yet: ray tracing, 8x8 SIMD-group matrices.
