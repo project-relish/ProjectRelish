@@ -88,6 +88,8 @@ stand-in's YUV -> BGRA requests (`bsd/dev/sweet_mdpwb.c`; `sysctl kern.sweet_mdp
 Video as a hardware display layer is being brought up with `tools/mdp/mdplayer.c` (`scripts/ios/mdplayer-build.sh`; on
 the phone `mdplayer probe|test`). From relish56 the kernel does it on iOS (`sysctl kern.sweet_fb_video`).
 From relish57 it scans the decoded picture at its full size, not CoreAnimation's smaller copy.
+Smoothness, measured with the same swipes every time (relish112+): `sh scripts/ios/swipe-test.sh PHONE_IP pages 3 "what is being tried"`.
+Played swipes with a score: `sh scripts/ios/swipe-test.sh PHONE_IP pages|widgets|cc` (relish112+); what the threads do meanwhile: `sh scripts/ios/swipe-prof.sh PHONE_IP`, then `python3 scripts/ios/swipe-prof.py DIR`. Pictures of the screen: `sh scripts/ios/shot.sh PHONE_IP`.
 Stutter: `sh scripts/ios/hitch.sh PHONE_IP` (relish58+) records late frames while you use the phone and reports what caused them.
 
 `bash scripts/ios/helpers-install.sh PHONE_IP` builds and installs the Wi-Fi, sound, sensor, Bluetooth and brightness programs (from the next boot). It also turns on the row in Settings > Wi-Fi > (i) that says 2.4 or 5 GHz.

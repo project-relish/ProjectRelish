@@ -1,5 +1,52 @@
 # Changelog
 
+## 2026-12-29 (testing): relish114: "Home Screen without sbkeep" in the boot menu; works
+- iOS no longer started after a respring with a trial version of sbkeep (a probe that was never part of it). With this boot option the kernel tells SpringBoard that `/var/local/sbkeep.off` is there, so sbkeep does nothing: a way back without SSH.
+
+## 2026-12-29 (testing): smoother page swipes: sbkeep 10 to 12 and driver 433; measured on the 7T Pro 5G
+| route (on time) | before, two tests | sbkeep 10 | + 11, 12 | + driver 433 |
+|---|---|---|---|---|
+| pages | 93.4, 94.2 % | 95.0 | 94.4 (with 13) | 93.8 (one bad run of three) |
+| widgets | 94.6, 95.0 % | 96.3 | 96.9 (with 13) | 97.1 |
+| Control Center | 76.7, 74.8 % | | | 82.6 |
+- **Widgets hear of a page's movement when it stands** (sbkeep 10). Each widget got up to five messages while a page came, went and settled, 1-3 ms each on SpringBoard's main thread. They are kept while the page moves and handed over 130 ms after it stops, one batch a widget (Apple's own
+  `performBatchUpdate:`), nothing left out. The stall as the widget page settles is gone (1.8 missed refreshes, now 0.2).
+- **The page size and the scene's settings are worked out once a frame** instead of several times (sbkeep 11, 12): widgets 1.21 real misses a swipe, now 0.92, all three runs better.
+- **Driver 433**: the cache of idle GPU buffers gives one of up to twice the size before a new one is made, and the compositor may keep 512 MB (384 before) on a phone with more than 8 GB. A new one cost Core Animation's thread 1.3 ms on average, up to 4.6 ms. In busy ten seconds: 171 made
+  for 116 ms before, 95 for 56 ms now; on the widgets route about 5 ms.
+- Tried and taken out: telling the App Library that it appears only when the page stands (the cost only moved; on the first visit it slid in with empty boxes).
+- **Control Center's test closed nothing**: the closing swipe began at y 2900 and turned Control Center's page. It starts at the bottom edge now (3112); its scores before 2026-12-29 06:20 do not count.
+- New tools: `scripts/ios/swipe-prof.sh` and `.py` (what a thread does in every millisecond of the played swipes), `swipe-causes.py` (only what counts in the score), `shot.sh` (pictures of the panel over SSH, from its own buffer).
+
+## 2026-12-29 (testing): relish112: played swipes for measuring; not tested on a phone yet
+- `kern.sweet_touch_play` (root only) plays swipes and taps the way the real ones go and notes when the panel got each frame. A real finger ends it.
+- `scripts/ios/swipe-test.sh IP [pages|widgets|cc] [RUNS] [NOTE]`: the same swipes every time, a score (how many refreshes had a new frame, missed ones a swipe, worst gap), what made frames late, a table over time (`research/swipe/scores.tsv`).
+- relish113 (source, not built): step `p` of `kern.sweet_touch_play` presses the power button if the display is off, so a test can start from a lock screen that went dark. `swipe-test.sh IP respring` resprings and unlocks (no passcode).
+- relish111 on a phone: waiting for the panel is gone from the late frames but one (1229-054113; 26 before).
+- sbkeep: the widget page's widgets still went when its list left the window (`-[SBIconListView willMoveToWindow:]`, 1229-054113: five freezes of 80-136 ms). They stay now.
+
+## 2026-12-29 (testing): widgets stay made (sbkeep); not tested on a phone yet
+- iOS threw the widgets away each time their page left the screen and made them again during the swipe back: SpringBoard froze for 100-135 ms each time the widget page came, ten times in 30 s, and home pages with widgets lost single frames. sbkeep kept their frames, not the widgets inside, and on the widget page the frames went too at times. Both stay now, also on pages built ahead; off screen they are hidden and do not draw. `bash scripts/ios/sbkeep-install.sh IP`.
+
+## 2026-12-29 (testing): relish111: a third picture buffer for the panel; not tested on a phone yet
+- A frame could not be copied for the panel before the one ahead of it was on the glass, so one that missed a refresh held up the next one too: Core Animation stood waiting for up to 17 ms with everything drawn in time, in 26 of 128 short late frames (1229-052339). With a third buffer (18 MB) the copy goes on meanwhile. Not with a video layer on screen.
+- `kern.sweet_fb_promise_stats` says how many buffers there are and how often the third one helped.
+
+## 2026-12-29 (testing): relish110: the Home Screen's work on the fast cores; works
+- On a phone: 3 % of the Home Screen's main-thread work in late frames is on the small cores (19 % before).
+- Driver 432 and relish109 on a phone: page swipes are better, not yet a steady 90 Hz.
+- An interface thread that had to start on a small core (A55) stayed there for a while with fast cores idle: more than 2 ms in 100 of 186 late frames. A fast core with nothing to do takes it now (`kern.sweet_sched_pull`, counted in `kern.sweet_cpufreq_stats`).
+- The fastest core (2.96 GHz) goes to main threads first (SpringBoard's, the app's). The drawing threads, which took it, use the other three fast ones first.
+
+## 2026-12-29 (testing): driver 432 and relish109: fewer skipped frames in page swipes; not tested on a phone yet
+- Core Animation waited before every frame until the driver had put the GPU's commands together. It goes on at once now, and the kernel's display shows the frame when the commands are there.
+- `scripts/ios/hitch.sh IP SECONDS LIMIT`: LIMIT 16 also finds single skipped frames. `scripts/ios/mem-look.sh`: who holds the memory.
+
+## 2026-12-29 (testing): driver 431 and relish108: Dune crashed while loading; not tested on a phone yet
+- Dune (a Unity game) crashed about 20 s after its start: an app had 1 GB of GPU addresses for its buffers and textures, and they were used up.
+- Driver 431: buffer copies that follow each other go to the GPU together. Each had 64 KB of its own and a submission of its own, which also cost time.
+- relish108: 256 GB of GPU addresses instead of 64; 4 GB for each app (1 GB before, 2 GB for WebKit), 8 GB for the compositor (4 GB before).
+
 ## 2026-12-28 (testing): GPU drivers 425 to 430, first evening on relish107
 - 424 was the first of 402 to 424 on a phone: black behind app names, at rounded corners and wherever else a shader blends over what is there. 419 read the target at a wrong place (patches/mesa/0053 in relish-gpu). Fixed in 425.
 - No app icons and a frozen App Library: a bicubic sampler was refused, and the icon service crashed for it. 426 takes it as linear. Fixed.

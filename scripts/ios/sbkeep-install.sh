@@ -44,4 +44,4 @@ fi
 ssh $PHONE 'touch /var/local/gl.log; chmod 666 /var/local/gl.log; killall SpringBoard'
 echo "== respringing; SpringBoard's own lines in 12 s:"
 sleep 12
-ssh $PHONE 'grep "SBK\[" /var/local/gl.log | tail -14; ps ax | grep "[S]pringBoard.app/SpringBoard"'
+ssh $PHONE 'grep "SBK\[" /var/local/gl.log | tail -18; ps ax | grep "[S]pringBoard.app/SpringBoard"'
