@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-28 (testing): iOS roots on Linux, HFS+ in a file on userdata; not tested on a phone yet
+- **`scripts/ios/mkios27root-mac.sh` runs on Linux** and makes HFS+ roots there: `mkhfs.py` writes the volume itself (case-sensitive, journaled, hard links), so nothing is mounted and no driver is needed. APFS roots still need a Mac.
+- **`./build.sh -iosroot partition|file|hfsfile`**: `hfsfile` is new, HFS+ in the root file on userdata (`ROOTFILE_MAP=` for the root script). `rootfile-simg.py` leaves an HFS+ volume's free space alone, so the flash is small.
+- `ios27-source-tars.sh` also makes the AppOS tar and has a Linux way; `ios27-overlays.sh` and relish-shim's `tools/pac/lower-*.py`: the step without pointer authentication, which was in no repository until now.
+- How to: `docs/hfs-roots.md`. Checked with Apple's fsck_hfs, a second reader, and a pretend phone.
+
 ## 2026-12-28 (testing): graphics memory, and the glass looked into (relish-gpu 397-401)
 - relish-gpu 399 (works): backboardd held 3.3 GB of graphics buffers soon after a respring, 1.0-1.3 now. Freedreno's store of idle buffers stops at 384 MB, idle heap textures at 128 MB a heap.
   With Minecraft open 44 % of the memory is free instead of 26.

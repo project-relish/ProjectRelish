@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build the iOS 27.2 (24B119, iPhone15,2) root image for the `ios26` partition on macOS (hdiutil + bsdtar), from the
+# Build the iOS 27.2 (24B119, iPhone15,2) root image on macOS (hdiutil + bsdtar) or Linux (bsdtar + mkhfs.py; HFS+ only), from the
 # tars and overlays in research/ios27.2 (NOTES.md "iOS 27.2 arm64e userland lowering"). Derived from
 # tools/mkios26root-mac.sh, plus what was patched on the phone by hand for iOS 26 (NOTES 2026-11-13): launchd's
 # Boot.fips task gets -N (tools/launchd-fips-noverify.py), job com.apple.fairplayd.H2 leaves launchd.plist, and the
@@ -19,9 +19,24 @@
 #   HANDMADE=TAR        a phone's by-hand state (var/..., System/...) laid over the image last
 #   FS=apfs             2026-12-07: a case-sensitive APFS container instead of HFS+ -> NAME.apfs (the bare container,
 #                       cut from the GPT image by tools/apfs-container-extract.py) for a root file on userdata
+#   ROOTFILE_MAP=MAP    2026-12-28: the root goes into a file on userdata (/data/apple/apple.img; MAP is its apple.img.map, sweet-rootfile/rootfile.sh):
+#                       the volume gets exactly the file's size, and NAME-userdata.simg is what fastboot writes to userdata, only inside that file.
+#                       With HFS+ (the default) build the boot image with -iosroot hfsfile; with FS=apfs as before
+# On Linux: needs python3, sudo and bsdtar (Debian: libarchive-tools), about 30 GB free beside the output, and the built programs from a Mac:
+#   USERLAND_OUT=DIR and METAL_BUNDLE=DIR. No driver and nothing is mounted.
 #
 # Needs sudo (ownership). Writes nothing to the phone.
 set -euo pipefail
+LINUX=0; TAR=tar; SHA="shasum -a 256"
+if [ "$(uname -s)" = Linux ]; then
+	LINUX=1; TAR='env LC_ALL=C.UTF-8 bsdtar'; SHA=sha256sum	# (sudo may drop LC_ALL)
+	export LC_ALL=C.UTF-8           # names in the tars are UTF-8
+	[ "${FS:-hfs}" = hfs ] || { echo "FS=apfs needs a Mac: Linux writes HFS+ only" >&2; exit 1; }
+	for t in bsdtar python3 sudo ssh-keygen; do command -v $t >/dev/null || { echo "install $t first (bsdtar is in libarchive-tools)" >&2; exit 1; }; done
+	[ -n "${USERLAND_OUT:-}" ] && [ -n "${METAL_BUNDLE:-}" ] || { echo "on Linux set USERLAND_OUT and METAL_BUNDLE: they are built on a Mac" >&2; exit 1; }
+fi
+absolute() { case "$1" in /*) echo "$1" ;; *) echo "$PWD/$1" ;; esac; }
+for v in USERLAND_OUT METAL_BUNDLE EXTRAS_FW HANDMADE ROOTFILE_MAP; do [ -z "${!v:-}" ] || export $v="$(absolute "${!v}")"; done
 TOOLS="$(cd "$(dirname "$0")" && pwd)"
 # Relish's layout: the userland sources and the PAC lowering are in the sibling repos (the old one: beside tools/)
 USRC=$TOOLS/../../../relish-userland/ios; [ -d "$USRC" ] || USRC=$TOOLS/../userland
@@ -35,6 +50,11 @@ if [ -n "${OUT_DIR:-}" ]; then
 	NAME="$(cd "$OUT_DIR" && pwd)/$NAME"
 fi
 size=${1:-30g}
+if [ -n "${ROOTFILE_MAP:-}" ]; then	# as large as the file on the phone
+	size=$(python3 -c "import struct,sys; h = open(sys.argv[1], 'rb').read(64); assert h[:8] == b'SWRFEXT1', 'not a root file map'; print(struct.unpack_from('<Q', h, 32)[0])" "$ROOTFILE_MAP")
+	echo "root file: $((size >> 20)) MiB"
+	[ $LINUX = 1 ] || size=$((size / 512))b
+fi
 R=/tmp/ios27-root
 for f in os-root.tar systemos-cryptex.tar appos-cryptex.tar overlay/os-root-lowered.tar \
 	overlay/systemos-cryptex-lowered.tar overlay/appos-cryptex-lowered.tar overlay/dsc-lowered-0.tar \
@@ -43,13 +63,19 @@ for f in os-root.tar systemos-cryptex.tar appos-cryptex.tar overlay/os-root-lowe
 done
 [ ! -e "$NAME.sparseimage" ] || { echo "$PWD/$NAME.sparseimage exists: remove it first" >&2; exit 1; }
 
-if [ "${FS:-hfs}" = apfs ]; then
+if [ $LINUX = 1 ]; then
+	[ ! -e "$NAME.cdr" ] || { echo "$NAME.cdr exists: remove it first" >&2; exit 1; }
+	R=$(mktemp -d "$(dirname "$(absolute "$NAME")")/ios27-root.XXXXXX")	# a plain folder; mkhfs.py makes the volume from it
+	sudo chown 0:0 "$R"; sudo chmod 0755 "$R"
+elif [ "${FS:-hfs}" = apfs ]; then
 	hdiutil create -size "$size" -type SPARSE -fs "Case-sensitive APFS" -volname iOSRoot27 "$NAME"
 else
 	hdiutil create -size "$size" -type SPARSE -fs "Case-sensitive Journaled HFS+" -layout NONE -volname iOSRoot27 "$NAME"
 fi
-hdiutil attach -owners on -nobrowse -mountpoint "$R" "$NAME.sparseimage"
-trap 'hdiutil detach "$R" >/dev/null 2>&1 || true' EXIT
+if [ $LINUX = 0 ]; then
+	hdiutil attach -owners on -nobrowse -mountpoint "$R" "$NAME.sparseimage"
+	trap 'hdiutil detach "$R" >/dev/null 2>&1 || true' EXIT
+fi
 
 # 2026-12-07: TARX extracts without macOS metadata. The regenerated source tars carry the UF_COMPRESSED file flag
 # of the IPSW's compressed files, and macOS tar -p then wrote them compressed (decmpfs) into the image; the iOS kernel
@@ -59,7 +85,7 @@ TARX="--no-mac-metadata --no-xattrs --no-fflags"
 x() {	# extract tar $1 into $2 as root, keeping owners and modes, without macOS AppleDouble files
 	echo "extract $1 -> ${2#"$R"}/"
 	sudo mkdir -p "$2"
-	sudo tar -xpf "$1" -C "$2" $TARX --exclude '._*' --exclude './._*'
+	sudo $TAR -xpf "$1" -C "$2" $TARX --exclude '._*' --exclude './._*'
 }
 x os-root.tar "$R"
 x overlay/os-root-lowered.tar "$R"
@@ -215,7 +241,7 @@ bs="$X/bootstrap-ssh-iphoneos-arm64.tar.zst"
 if [ -f "$bs" ]; then
 	echo "extract $bs -> /private/var/jb"
 	# rootless entries are ./var/jb/...; /var is a symlink on the image, so rewrite to ./private/var/...
-	sudo tar -xpf "$bs" -C "$R" $TARX -s '#^\./var/#./private/var/#' -s '#^var/#private/var/#' --exclude '._*'
+	sudo $TAR -xpf "$bs" -C "$R" $TARX -s '#^\./var/#./private/var/#' -s '#^var/#private/var/#' --exclude '._*'
 	sudo test -x "$R/private/var/jb/usr/sbin/sshd" || { echo "bootstrap: no /var/jb/usr/sbin/sshd" >&2; exit 1; }
 	sudo mkdir -p "$R/private/var/jb/etc/ssh"
 	# 2026-11-20: the same host keys in every root (kept in the git-ignored research/ios27.2/extras/ssh_host_keys/),
@@ -354,7 +380,7 @@ if [ -f "$MB/NativeAdrenoMetal" ] && [ -f "$MB/libvulkan_freedreno.dylib" ]; the
 	sudo python3 "$PAC/lower-macho.py" "$ext/NativeAdrenoMetal.bundle/NativeAdrenoMetal" \
 		"$ext/NativeAdrenoMetal.bundle/libvulkan_freedreno.dylib"
 	sudo install -o 0 -g 0 -m 0644 /dev/null "$ext/NativeAdrenoMetal.publish"
-	echo "GPU: NativeAdrenoMetal.bundle from $MB ($(shasum -a 256 "$MB/NativeAdrenoMetal" | cut -c1-16))"
+	echo "GPU: NativeAdrenoMetal.bundle from $MB ($($SHA "$MB/NativeAdrenoMetal" | cut -c1-16))"
 	# 2026-12-13: a relish-gpu bundle (TARGET=ios27 sh build-m5-plugin.sh: relish-metal, the native Metal driver, beside
 	# the stock path) carries librelish_nmb.dylib (lowered by its build). RELISH_CLIENTS (default empty: every process on
 	# the stock path) becomes /var/local/relish-metal-clients ("*" all, one process name a line, "-NAME" never), plus
@@ -515,11 +541,12 @@ sudo chown 0:0 "$R/private/var/keybags/systembag.kb"; sudo chmod 0600 "$R/privat
 if [ -n "${HANDMADE:-}" ]; then
 	[ -f "$HANDMADE" ] || { echo "HANDMADE tar not found: $HANDMADE" >&2; exit 1; }
 	echo "hand-made state: $HANDMADE"
-	sudo tar -xpf "$HANDMADE" -C "$R/private" $TARX --exclude '._*' var
-	sudo tar -xpf "$HANDMADE" -C "$R" $TARX --exclude '._*' System 2>/dev/null || true
+	sudo $TAR -xpf "$HANDMADE" -C "$R/private" $TARX --exclude '._*' var
+	sudo $TAR -xpf "$HANDMADE" -C "$R" $TARX --exclude '._*' System 2>/dev/null || true
 fi
 # 2026-12-07: no decmpfs-compressed file may be left (see TARX); a stray one fails to open on the phone with EINVAL.
-ncomp=$(sudo find "$R" -xdev -flags +compressed 2>/dev/null | wc -l | tr -d ' ')
+ncomp=0	# Linux has no such files
+[ $LINUX = 1 ] || ncomp=$(sudo find "$R" -xdev -flags +compressed 2>/dev/null | wc -l | tr -d ' ')
 echo "compressed files in the image: $ncomp"
 if [ "$ncomp" != 0 ]; then
 	{ sudo find "$R" -xdev -flags +compressed 2>/dev/null || true; } | head -5 || true
@@ -531,8 +558,15 @@ if [ "$ncomp" != 0 ]; then
 fi
 
 df -h "$R"
-hdiutil detach "$R"
-trap - EXIT
+if [ $LINUX = 1 ]; then
+	sudo python3 "$TOOLS/mkhfs.py" "$R" "$size" "$NAME.cdr" --name iOSRoot27
+	sudo chown "$(id -u):$(id -g)" "$NAME.cdr"
+	command -v fsck.hfsplus >/dev/null && fsck.hfsplus -n -f "$NAME.cdr"
+	echo "the folder it was made from can go: sudo rm -r $R"
+else
+	hdiutil detach "$R"
+	trap - EXIT
+fi
 if [ "${FS:-hfs}" = apfs ]; then
 	# 2026-12-07: no 39 GiB raw .cdr in between. Attach the sparse image without mounting and copy the APFS
 	# container straight from its partition device; apfs-container-extract.py writes only the non-zero data.
@@ -544,12 +578,18 @@ if [ "${FS:-hfs}" = apfs ]; then
 	hdiutil detach "${dev%s*}"
 	trap - EXIT
 	ls -ls "$NAME.apfs"
+	[ -z "${ROOTFILE_MAP:-}" ] || python3 "$TOOLS/rootfile-simg.py" "$ROOTFILE_MAP" "$NAME.apfs" "$NAME-userdata.simg"
 	exit 0
 fi
 # The partition gets the bare volume: a raw image (UDTO) of the sparse image, no partition map.
-hdiutil convert "$NAME.sparseimage" -format UDTO -o "$NAME"
+[ $LINUX = 1 ] || hdiutil convert "$NAME.sparseimage" -format UDTO -o "$NAME"
 ls -l "$NAME.cdr"
-shasum -a 256 "$NAME.cdr"
+$SHA "$NAME.cdr"
 # Sparse image for fastboot: ONLY with tools/hfs2simg.py. A generic converter drops all-zero blocks that HFS uses
 # (2026-11-20: corrupted dyld and the cache on the phone, launchd crashed).
-python3 "$TOOLS/hfs2simg.py" "$NAME.cdr" "$NAME.simg"
+if [ -n "${ROOTFILE_MAP:-}" ]; then
+	python3 "$TOOLS/rootfile-simg.py" "$ROOTFILE_MAP" "$NAME.cdr" "$NAME-userdata.simg"
+	echo "flash (writes only inside the root file): fastboot flash userdata $NAME-userdata.simg"
+else
+	python3 "$TOOLS/hfs2simg.py" "$NAME.cdr" "$NAME.simg"
+fi
