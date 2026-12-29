@@ -22,8 +22,8 @@
 #   ROOTFILE_MAP=MAP    2026-12-28: the root goes into a file on userdata (/data/apple/apple.img; MAP is its apple.img.map, sweet-rootfile/rootfile.sh):
 #                       the volume gets exactly the file's size, and NAME-userdata.simg is what fastboot writes to userdata, only inside that file.
 #                       With HFS+ (the default) build the boot image with -iosroot hfsfile; with FS=apfs as before
-# On Linux: needs python3, sudo and bsdtar (Debian: libarchive-tools), about 30 GB free beside the output, and the built programs from a Mac:
-#   USERLAND_OUT=DIR and METAL_BUNDLE=DIR. No driver and nothing is mounted.
+# On Linux: needs python3, sudo and bsdtar (Debian: libarchive-tools), about 30 GB free beside the output, and
+#   USERLAND_OUT=DIR (scripts/linux/userland.sh makes it) and METAL_BUNDLE=DIR (built on a Mac). No driver and nothing is mounted.
 #
 # Needs sudo (ownership). Writes nothing to the phone.
 set -euo pipefail
@@ -33,7 +33,7 @@ if [ "$(uname -s)" = Linux ]; then
 	export LC_ALL=C.UTF-8           # names in the tars are UTF-8
 	[ "${FS:-hfs}" = hfs ] || { echo "FS=apfs needs a Mac: Linux writes HFS+ only" >&2; exit 1; }
 	for t in bsdtar python3 sudo ssh-keygen; do command -v $t >/dev/null || { echo "install $t first (bsdtar is in libarchive-tools)" >&2; exit 1; }; done
-	[ -n "${USERLAND_OUT:-}" ] && [ -n "${METAL_BUNDLE:-}" ] || { echo "on Linux set USERLAND_OUT and METAL_BUNDLE: they are built on a Mac" >&2; exit 1; }
+	[ -n "${USERLAND_OUT:-}" ] && [ -n "${METAL_BUNDLE:-}" ] || { echo "on Linux set USERLAND_OUT (bash scripts/linux/userland.sh makes it) and METAL_BUNDLE (built on a Mac)" >&2; exit 1; }
 fi
 absolute() { case "$1" in /*) echo "$1" ;; *) echo "$PWD/$1" ;; esac; }
 for v in USERLAND_OUT METAL_BUNDLE EXTRAS_FW HANDMADE ROOTFILE_MAP; do [ -z "${!v:-}" ] || export $v="$(absolute "${!v}")"; done

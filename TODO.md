@@ -448,7 +448,7 @@ A server that each user runs on their own Mac or Linux computer (`relish-server`
   porting list). Checking a new version means downloading it: ask first. Build on the server; the phone gets only changed files, writes them to a second system volume and switches at the restart.
   Send files with owners and modes, not a disk image: Linux cannot reliably write APFS.
 - GPU driver, helpers and the app itself the same way, no flashing. IPAs from a folder on the server.
-- Linux: kernel and boot image build there (branch linux-test, not booted) and HFS+ roots (docs/hfs-roots.md, 2026-12-28; to test: a whole IPSW, a phone); driver and helpers still need Apple's tools, so a server on Linux
+- Linux: kernel and boot image build there (branch linux-test, not booted) and HFS+ roots (docs/hfs-roots.md, 2026-12-28; to test: a whole IPSW, a phone); the helpers build there (`scripts/linux/userland.sh`; to test on a phone), the driver and the Relish app still need Apple's tools, so a server on Linux
   needs them ready made. An HFS+ root goes over as a whole image.
 - Order: server with driver and helpers, IPAs, boot images, iOS versions.
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-28 (branch linux-test): Relish's own programs build on Linux; none of these builds has run on a phone yet
+- **`bash scripts/linux/userland.sh`** builds the 20 programs an iOS root needs (Wi-Fi, sound, Bluetooth, sensors, brightness, GPS, ...), `userland.sh macos` macOS's helpers, and `userland.sh run COMMAND` runs another script with
+  these tools, such as `helpers-install.sh PHONE_IP`. After pulling this, run `bash scripts/linux/setup.sh` again.
+- Nothing of Apple's SDK is used: the C headers for Darwin come from the Zig compiler's package, the framework headers are our own (`scripts/linux/sdk`, only what our programs use), and `bin/codesign` signs with relish-userland's machosign.c.
+- Compared with the copies a Mac built: every function they share is taken from the same system library, the audio driver's pointers are signed the same way, and all signatures check out.
+- Still only on a Mac: the Relish app (UIKit), the camera, the GPU driver.
+
 ## 2026-12-28 (testing): iOS roots on Linux, HFS+ in a file on userdata; not tested on a phone yet
 - **`scripts/ios/mkios27root-mac.sh` runs on Linux** and makes HFS+ roots there: `mkhfs.py` writes the volume itself (case-sensitive, journaled, hard links), so nothing is mounted and no driver is needed. APFS roots still need a Mac.
 - **`./build.sh -iosroot partition|file|hfsfile`**: `hfsfile` is new, HFS+ in the root file on userdata (`ROOTFILE_MAP=` for the root script). `rootfile-simg.py` leaves an HFS+ volume's free space alone, so the flash is small.
@@ -14,7 +21,7 @@
 - What differs: only Apple's clang can describe a type's layout to the kernel's allocator and add its bounds checks, so a kernel from Linux has less hardening against memory bugs. Mac builds are as before.
 - `iig` (DriverKit's interface generator) is not open source: what it makes of XNU's own .iig files is kept in the kernel repo (`iokit/DriverKit/iig`); after changing one, `scripts/linux/iig-save.sh` on a Mac.
 - Kernel source: makesyscalls.sh, the SHA-256 code, OSData.h and OSKext.cpp no longer assume Apple's awk and clang.
-- Not on Linux yet: the GPU driver, the userland tools. The OS roots: see above.
+- Not on Linux yet: the GPU driver. The userland tools and the OS roots: see above.
 
 ## 2026-12-28 (testing): graphics memory, and the glass looked into (relish-gpu 397-401)
 - relish-gpu 399 (works): backboardd held 3.3 GB of graphics buffers soon after a respring, 1.0-1.3 now. Freedreno's store of idle buffers stops at 384 MB, idle heap textures at 128 MB a heap.

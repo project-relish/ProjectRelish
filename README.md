@@ -48,6 +48,7 @@ mkdir relish && cd relish
 git clone -b linux-test https://github.com/project-relish/ProjectRelish.git
 git clone -b linux-test https://github.com/project-relish/relish-xnu-sm8150.git
 git clone -b testing https://github.com/project-relish/relish-shim.git
+git clone -b testing https://github.com/project-relish/relish-userland.git
 git clone -b testing https://github.com/project-relish/relish-device-hotdogg.git
 git clone -b testing https://github.com/project-relish/relish-device-guacamole.git
 cd ProjectRelish
@@ -56,8 +57,10 @@ bash scripts/linux/setup.sh                                            # once, a
 ./build.sh -device hotdogg -os iOS,macOS,Android -bootonly             # a boot image: needs your own files in local.conf
 ```
 
+Relish's own programs (Wi-Fi, sound, Bluetooth ...) build there too, with `bash scripts/linux/userland.sh`.
+
 `KERNEL_SDK_BOOTSTRAP` and `MACOS_FIREHOSE` in `local.conf` are not used on Linux. Kernels built there lack some of Apple's memory hardening, which only Apple's
-clang can add (CHANGELOG, 2026-12-28). The GPU driver, the userland tools and the OS roots need a Mac for now.
+clang can add (CHANGELOG, 2026-12-28). The GPU driver and the Relish app need a Mac for now.
 
 One boot image holds every OS you list, compressed, behind the boot menu (iOS + macOS together is ~35 MB). The menu
 has an **Options** screen (verbose boot, no Metal, no dock, 4 CPUs, ...) from `boot-options.conf`: switch them on the

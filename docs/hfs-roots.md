@@ -17,7 +17,8 @@ linux-apfs-rw, or apfs-fuse. About 70 GB free. Nothing is mounted for writing: `
 
 1. `bash scripts/ios/ios27-source-tars.sh`: downloads iOS 27.2 from Apple and unpacks it into tars.
 2. `bash scripts/ios/ios27-overlays.sh`: the programs and shared caches without pointer authentication.
-3. The root. On Linux also set `USERLAND_OUT=` and `METAL_BUNDLE=`: relish-userland's `ios/out` and relish-gpu's `NativeAdrenoMetal.bundle`, both built on a Mac (they need Apple's SDK).
+3. The root. On Linux also set `USERLAND_OUT=` and `METAL_BUNDLE=`: relish-userland's `ios/out`, which
+   `bash scripts/linux/setup.sh` (once) and `bash scripts/linux/userland.sh` make, and relish-gpu's `NativeAdrenoMetal.bundle`, which still has to come from a Mac.
    - partition: `bash scripts/ios/mkios27root-mac.sh 30g`, then `fastboot flash ios27 ios27-root.simg`
    - file: make `/data/apple/apple.img` and its map once on the phone (`scripts/ios/sweet-rootfile/README.md`), then
      `ROOTFILE_MAP=apple.img.map bash scripts/ios/mkios27root-mac.sh`, then `fastboot flash userdata ios27-root-userdata.simg`. That writes only inside the file; Android's data stays.
