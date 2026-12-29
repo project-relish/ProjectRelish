@@ -1,0 +1,544 @@
+#!/usr/bin/env python3
+"""relish-server: builds and hands out what the Relish app on your phone asks for. On your Mac or Linux computer:
+
+  relish-server pair [NAME]     a code to type into the app (Updates > Update server); each phone has its own
+  relish-server run             wait for the phones (Ctrl-C ends it)
+  relish-server phones          which phones are paired
+  relish-server forget NAME     that one no longer
+  relish-server where           the settings file, and what is found where
+
+It does nothing by itself: no build, no download, no look at the internet unless a paired phone asks. What can be asked for is a fixed list; no part of
+a request ever becomes a command or a path. Requests and answers are signed with the code (HMAC-SHA256), files by their SHA-256 in a signed answer.
+They are not encrypted: use it in your own network. Apple's files are not handed out: only what you built and your own IPA files.
+Python 3.8 or newer, nothing to install. MIT.
+"""
+import base64, configparser, hashlib, hmac, http.server, io, json, os, re, secrets, shutil, socket, struct, subprocess, sys, tarfile, tempfile, threading, time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+TOP = HERE.parent                                   # ProjectRelish
+REPOS = TOP.parent
+HOME = Path(os.environ.get('RELISH_SERVER_HOME', Path.home() / '.relish-server'))
+ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'       # Crockford's: no I, L, O, U
+MODELS = ('hotdogg', 'guacamole', 'hotdog')
+SYSTEMS = ('iOS', 'macOS', 'Android')
+HELPERS = ('wland', 'adspd', 'slpid', 'btbridge', 'sweet-displayd', 'sweet-gnssfeed')
+SKEW = 3600
+
+
+def say(*a):
+    print(time.strftime('%H:%M:%S'), *a, flush=True)
+
+
+# ---- the code, and what is made of it
+
+def new_code():
+    c = ''.join(ALPHABET[b & 31] for b in secrets.token_bytes(16))
+    return '-'.join(c[i:i + 4] for i in range(0, 16, 4))
+
+
+def plain_code(c):
+    c = re.sub(r'[\s-]', '', c.upper()).translate(str.maketrans('ILOU', '110V'))
+    return c if len(c) == 16 and all(x in ALPHABET for x in c) else None
+
+
+def key_of(code):
+    return hashlib.sha256(b'relish-server pairing 1\n' + plain_code(code).encode()).digest()
+
+
+def id_of(key):
+    return hashlib.sha256(b'relish-server id 1\n' + key).hexdigest()[:16]
+
+
+def sign(key, *parts):
+    return hmac.new(key, '\n'.join(str(p) for p in parts).encode(), hashlib.sha256).hexdigest()
+
+
+# ---- settings and phones
+
+class Phones:
+    def __init__(self):
+        self.path = HOME / 'phones.json'
+
+    def all(self):
+        try:
+            return json.loads(self.path.read_text())
+        except FileNotFoundError:
+            return {}
+
+    def save(self, d):
+        HOME.mkdir(mode=0o700, exist_ok=True)
+        t = self.path.with_suffix('.new')
+        fd = os.open(t, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, 'w') as f:
+            json.dump(d, f, indent=1)
+        os.replace(t, self.path)
+
+
+def local_conf():
+    """RELISH_OUT and RELISH_BUILD as build.sh reads them (a shell file: only plain NAME=VALUE lines are looked at)"""
+    v = {}
+    try:
+        for line in (TOP / 'local.conf').read_text().splitlines():
+            m = re.match(r'\s*(RELISH_OUT|RELISH_BUILD)=("?)([^"#$`]*)\2\s*(#.*)?$', line)
+            if m:
+                v[m[1]] = os.path.expanduser(m[3].strip())
+    except FileNotFoundError:
+        pass
+    return v
+
+
+class Settings:
+    TEXT = """# relish-server's settings. Empty: found by itself, beside this ProjectRelish folder.
+[server]
+port = 8737
+# the name the phone shows
+name =
+# where build.sh puts boot images (RELISH_OUT)
+images =
+# NativeAdrenoMetal.bundle for iOS, built by relish-gpu
+driver =
+# a folder with IPA files of yours
+ipas =
+"""
+
+    def __init__(self):
+        self.path = HOME / 'server.conf'
+        if not self.path.exists():
+            HOME.mkdir(mode=0o700, exist_ok=True)
+            self.path.write_text(self.TEXT)
+        c = configparser.ConfigParser(interpolation=None)
+        c.read(self.path)
+        g = lambda k, d: os.path.expanduser(c.get('server', k, fallback='').strip()) or d
+        self.port = int(g('port', '8737'))
+        self.name = re.sub(r'[^\w .-]', '', g('name', socket.gethostname().split('.')[0]))[:60] or 'computer'
+        self.images = Path(g('images', local_conf().get('RELISH_OUT') or str(REPOS / 'out')))
+        self.driver = Path(g('driver', str(REPOS / 'relish-gpu/out/m5-plugin-ios27/NativeAdrenoMetal.bundle')))
+        self.ipas = Path(g('ipas', str(HOME / 'ipas')))
+
+
+_hashes = {}
+
+
+def sha256(path):
+    s = path.stat()
+    k = (str(path), s.st_mtime_ns, s.st_size)
+    if k not in _hashes:
+        h = hashlib.sha256()
+        with open(path, 'rb') as f:
+            for b in iter(lambda: f.read(1 << 20), b''):
+                h.update(b)
+        _hashes[k] = h.hexdigest()
+    return _hashes[k]
+
+
+# ---- what there is
+
+def right_board(path, model):
+    """the image says for which phone it was built"""
+    want = b'this boot image was built for ' + model.encode()
+    data = path.read_bytes()
+    at = data.find(want)
+    return whole_image(data) and at >= 0 and not data[at + len(want):at + len(want) + 1].isalnum()
+
+
+def whole_image(d):
+    """as long as its header (boot image version 2) says: a build may be writing it just now"""
+    if d[:8] != b'ANDROID!' or len(d) < 4096:
+        return False
+    page, version = struct.unpack_from('<2I', d, 36)
+    parts = list(struct.unpack_from('<I4xI4xI', d, 8)) + ([struct.unpack_from('<I', d, 1632)[0]] if version >= 1 else []) + ([struct.unpack_from('<I', d, 1648)[0]] if version >= 2 else [])
+    return page in (2048, 4096) and len(d) >= page + sum((n + page - 1) // page * page for n in parts[:-1]) + parts[-1]
+
+
+def images(st, model):
+    """newest first: (name, path, systems)"""
+    r = []
+    for p in st.images.glob(model + '-boot_b-*.img'):
+        rest, sys_ = p.name[len(model) + 8:-4], []
+        for o in SYSTEMS:
+            if rest.startswith(o.lower() + '-'):
+                sys_.append(o)
+                rest = rest[len(o) + 1:]
+        if sys_ and re.fullmatch(r'[\w .-]{1,60}', rest) and not p.is_symlink():
+            r.append((p.stat().st_mtime, rest, p, sys_))
+    return [x[1:] for x in sorted(r, key=lambda x: -x[0])]
+
+
+def pack(files, out):
+    """[(name, path)] into a plain tar: the same input gives the same bytes"""
+    with tarfile.open(out, 'w', format=tarfile.USTAR_FORMAT) as t:
+        for name, p in sorted(files):
+            i = tarfile.TarInfo(name)
+            i.size, i.mode, i.mtime = p.stat().st_size, 0o755 if os.access(p, os.X_OK) else 0o644, 0
+            with open(p, 'rb') as f:
+                t.addfile(i, f)
+
+
+_tar_lock, _tar_of = threading.Lock(), {}
+
+
+def driver_tar(st):
+    with _tar_lock:
+        return driver_tar_(st)
+
+
+def driver_tar_(st):
+    b = st.driver
+    if not (b / 'NativeAdrenoMetal').is_file() or not (b / 'librelish_nmb.dylib').is_file():
+        return None
+    files = [('NativeAdrenoMetal.bundle/' + p.relative_to(b).as_posix(), p) for p in b.rglob('*') if p.is_file() and not p.is_symlink()]
+    if any(len(n) > 99 for n, _ in files):
+        return None
+    out = HOME / 'cache' / 'driver.tar'
+    out.parent.mkdir(exist_ok=True)
+    state = lambda: sorted((n, p.stat().st_mtime_ns, p.stat().st_size) for n, p in files)
+    was = state()
+    if _tar_of.get(out) != was or not out.exists():
+        if sys.platform == 'darwin' and (b / '_CodeSignature').exists() and subprocess.run(['/usr/bin/codesign', '--verify', '--strict', str(b)], stderr=subprocess.DEVNULL).returncode:
+            return None                                 # half built
+        pack(files, out.with_suffix('.new'))
+        if state() != was:
+            return None                                 # a build is at it: the next request finds it done
+        os.replace(out.with_suffix('.new'), out)
+        _tar_of[out] = was
+    label = 'built ' + time.strftime('%Y-%m-%d %H:%M', time.localtime((b / 'librelish_nmb.dylib').stat().st_mtime))
+    try:
+        j = json.loads((b / 'gpu-build.json').read_text())
+        n = j.get('build') or j.get('version')
+        if n:
+            label = re.sub(r'[^\w .-]', '', str(n))[:40] + ', ' + label
+    except (OSError, ValueError, AttributeError):
+        pass
+    return out, label
+
+
+def ipas(st):
+    if not st.ipas.is_dir():
+        return []
+    return sorted((p.name, p) for p in st.ipas.iterdir() if re.fullmatch(r'[\w()+ -][\w .()+-]{0,110}\.ipa', p.name, re.A) and p.is_file() and not p.is_symlink())
+
+
+def ios_versions():
+    """[(version, build, state, words)] from ios-versions.conf"""
+    r = []
+    for line in (HERE / 'ios-versions.conf').read_text().splitlines():
+        w = line.split('#')[0].split(None, 3)
+        if len(w) >= 3:
+            r.append((w[0], w[1], w[2], w[3] if len(w) > 3 else ''))
+    return r
+
+
+def newest_ios(product, get=None):
+    """what Apple offers for that iPhone, as ipsw.me lists it"""
+    if not re.fullmatch(r'iPhone\d{1,2},\d{1,2}', product):
+        raise ValueError('no such model')
+    if get is None:
+        import urllib.request
+        get = lambda u: urllib.request.urlopen(u, timeout=20).read(1 << 22)
+    f = json.loads(get('https://api.ipsw.me/v4/device/%s?type=ipsw' % product))['firmwares']
+    v = max((x for x in f if x.get('signed')), key=lambda x: [int(n) for n in x['version'].split('.')])
+    return v['version'], v['buildid']
+
+
+# ---- jobs: one at a time
+
+class Job:
+    def __init__(self, kind, argv, steps, done, cwd=TOP):
+        self.id, self.kind, self.argv, self.steps, self.finish, self.cwd = secrets.token_hex(8), kind, argv, steps, done, cwd
+        self.state, self.line, self.seen, self.result, self.began = 'running', 'Starting', 0, '', time.time()
+
+    def run(self):
+        log = HOME / 'cache' / ('job-%s.log' % self.kind)
+        log.parent.mkdir(exist_ok=True)
+        say('job', self.kind, 'begins; its output:', log)
+        last = ''
+        try:
+            with open(log, 'w') as out:
+                self.p = subprocess.Popen(self.argv, cwd=self.cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                          errors='replace', start_new_session=True)
+                for l in self.p.stdout:
+                    out.write(l)
+                    c = re.sub(r'\x1b\[[0-9;]*m', '', l).strip()
+                    if c.startswith('== '):
+                        self.line, self.seen = re.sub(r'\s*\(.*', '', c[3:])[:80], self.seen + 1
+                    elif 'error' in c.lower() or c.startswith('build.sh:'):
+                        last = c
+            if self.p.wait() != 0:
+                raise RuntimeError(last or 'it stopped with %d' % self.p.returncode)
+            self.result, self.state = self.finish(), 'done'
+        except Exception as e:                          # whatever it is: the phone hears of it
+            self.line, self.state = re.sub(r'[^\x20-\x7e]', ' ', str(e))[:200], 'failed'
+        say('job', self.kind, self.state, self.result or self.line, '(%d s)' % (time.time() - self.began))
+
+    def percent(self):
+        return 100 if self.state == 'done' else min(95, 100 * self.seen // max(1, self.steps + 1))
+
+
+class Relish:
+    """the requests: a dict of words in, a list of lines (or a file) out"""
+
+    def __init__(self, st, get=None):
+        self.st, self.job, self.lock, self.get = st, None, threading.Lock(), get
+        self.fake_build = None                          # tests
+
+    def answer(self, q):
+        what = q.get('what', '')
+        f = getattr(self, 'do_' + what, None) if re.fullmatch(r'[a-z]+', what) else None
+        if not f:
+            raise ValueError('The server does not know this request. It may be older than the app.')
+        return f(q)
+
+    @staticmethod
+    def model(q):
+        if q.get('model') not in MODELS:
+            raise ValueError('The server does not know this phone.')
+        return q['model']
+
+    def do_status(self, q):
+        m = self.model(q)
+        r = ['server=' + self.st.name]
+        for name, p, sys_ in images(self.st, m)[:8]:
+            r.append('boot=%s\t%s\t%d\t%d' % (name, ','.join(sys_), p.stat().st_size, p.stat().st_mtime))
+        d = driver_tar(self.st)
+        if d:
+            r.append('driver=%s\t%s\t%d' % (d[1], sha256(d[0])[:16], d[0].stat().st_size))
+        r.append('canbuild=%d' % (sys.platform == 'darwin' or bool(self.fake_build)))
+        if self.job and self.job.state == 'running':
+            r.append('job=%s\t%s' % (self.job.id, self.job.kind))
+        return r
+
+    def do_ipas(self, q):
+        return ['ipa=%s\t%d' % (n, p.stat().st_size) for n, p in ipas(self.st)]
+
+    def do_ios(self, q):
+        have = q.get('ios', '')
+        v, b = newest_ios(q.get('product', ''), self.get)
+        known = {(x[0], x[1]): x for x in ios_versions()}
+        k = known.get((v, b)) or next((x for x in ios_versions() if x[0] == v), None)
+        state = k[2] if k else 'unknown'
+        words = k[3] if k else 'Nobody has tried it with this port yet.'
+        return ['have=' + re.sub(r'[^\w. ()]', '', have)[:40], 'newest=%s (%s)' % (v, b), 'state=' + state, 'words=' + words]
+
+    def do_build(self, q):
+        kind = q.get('kind')
+        m = self.model(q)
+        if kind == 'boot':
+            want = q.get('os', '').split(',')
+            os_ = [o for o in SYSTEMS if o in want]
+            if not os_ or len(os_) != len(want) or not set(os_) & {'iOS', 'macOS'}:
+                raise ValueError('Choose iOS, macOS or both.')
+            name = 'app-' + time.strftime('%Y%m%d-%H%M')
+            argv = ['/bin/bash', str(TOP / 'build.sh'), '-device', m, '-os', ','.join(os_), '-bootonly', '-name', name]
+            if q.get('console') == '1':
+                argv.append('-console')
+            steps = 1 + 5 * len(set(os_) & {'iOS', 'macOS'})
+
+            def done():
+                for n, p, s in images(self.st, m):
+                    if n == name:
+                        if not right_board(p, m):
+                            raise RuntimeError('the image is not for this phone')
+                        return n
+                raise RuntimeError('the build made no image')
+        elif kind == 'helpers':
+            out = HOME / 'cache' / 'helpers'
+            argv, steps = ['/bin/bash', str(TOP / 'scripts/ios/helpers-install.sh'), '--build', str(out)], 2
+
+            def done():
+                files = [(n, out / n) for n in HELPERS]
+                if not all(p.is_file() for _, p in files):
+                    raise RuntimeError('the build made not all of them')
+                pack(files, HOME / 'cache' / 'helpers.tar')
+                return 'helpers'
+        else:
+            raise ValueError('There is nothing of that kind to build.')
+        if sys.platform != 'darwin' and not self.fake_build:
+            raise ValueError('This needs Apple\'s tools: run the server on a Mac.')
+        with self.lock:
+            if self.job and self.job.state == 'running':
+                raise ValueError('The server is busy with another build. Try again when it is done.')
+            if kind == 'helpers':
+                shutil.rmtree(out, ignore_errors=True)
+            if self.fake_build:
+                argv = self.fake_build(argv)
+            self.job = Job(kind, argv, steps, done)
+            threading.Thread(target=self.job.run, daemon=True).start()
+        return ['job=' + self.job.id]
+
+    def do_job(self, q):
+        j = self.job
+        if not j or not hmac.compare_digest(j.id, q.get('id', '')):
+            raise ValueError('The server was started anew and has forgotten this build. Ask again.')
+        return ['state=' + j.state, 'percent=%d' % j.percent(), 'line=' + j.line, 'result=' + j.result]
+
+    def do_fetch(self, q):
+        """a file: its path"""
+        kind, name = q.get('kind'), q.get('name', '')
+        if kind == 'boot':
+            m = self.model(q)
+            for n, p, s in images(self.st, m):
+                if n == name:
+                    if not right_board(p, m):
+                        raise ValueError('This image is for another phone.')
+                    return p
+        elif kind == 'driver':
+            d = driver_tar(self.st)
+            if d:
+                return d[0]
+        elif kind == 'helpers':
+            p = HOME / 'cache' / 'helpers.tar'
+            if p.is_file():
+                return p
+        elif kind == 'ipa':
+            for n, p in ipas(self.st):
+                if n == name:
+                    return p
+        raise ValueError('The server does not have that any more.')
+
+
+# ---- the network side
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    protocol_version, server_version, sys_version = 'HTTP/1.1', 'relish-server/1', ''
+    timeout = 30
+
+    def log_message(self, *a):
+        pass
+
+    def refuse(self, code, why):
+        body = ('error ' + why + '\n').encode()
+        self.send_response(code)
+        self.send_header('Content-Length', str(len(body)))
+        self.send_header('Connection', 'close')
+        self.end_headers()
+        self.wfile.write(body)
+        self.close_connection = True
+
+    def do_GET(self):
+        self.refuse(200 if self.path == '/' else 404, 'This is relish-server. Pair with it in the Relish app.')
+
+    def do_POST(self):
+        s = self.server
+        try:
+            n = int(self.headers.get('Content-Length', '-1'))
+            ident, when, nonce, mac = self.headers.get('X-Relish', '').split(' ')
+            when = int(when)
+        except ValueError:
+            return self.refuse(400, 'not a request of the Relish app')
+        if self.path != '/1' or not 0 <= n <= 4096 or not re.fullmatch(r'[0-9a-f]{32}', nonce) or not re.fullmatch(r'[0-9a-f]{64}', mac) or not 0 <= when < 1 << 40:
+            return self.refuse(400, 'not a request of the Relish app')
+        body = self.rfile.read(n)
+        phone = next(((k, base64.b64decode(v['key'])) for k, v in s.phones.all().items() if v['id'] == ident), None)
+        key = phone[1] if phone else secrets.token_bytes(32)
+        if not hmac.compare_digest(sign(key, 'ask', when, nonce, hashlib.sha256(body).hexdigest()), mac) or not phone:
+            time.sleep(1)
+            say('a request that is not from a paired phone, from', self.client_address[0])
+            return self.refuse(403, 'The code is not right, or this phone was removed from the server.')
+        now = time.time()
+        if abs(now - when) > SKEW:
+            return self.refuse(403, 'The clocks of the phone and the server differ by more than an hour.')
+        with s.nonce_lock:
+            for k in [k for k, t in s.nonces.items() if now - t > 2 * SKEW]:
+                del s.nonces[k]
+            if nonce in s.nonces:
+                return self.refuse(403, 'this request came twice')
+            s.nonces[nonce] = now
+        try:
+            q = dict(l.split('=', 1) for l in body.decode().splitlines() if '=' in l)
+            if q.get('what') not in ('job', 'status'):
+                say(phone[0] + ':', ' '.join('%s=%s' % (k, re.sub(r'[^\x20-\x7e]', '?', v)[:60]) for k, v in q.items()))
+            r = s.relish.answer(q)
+        except ValueError as e:
+            r = ['error ' + str(e)]
+        except Exception as e:
+            say('that went wrong:', repr(e))
+            r = ['error The server could not do that: ' + type(e).__name__]
+        if isinstance(r, Path):
+            return self.send_file(key, nonce, r)
+        if not r or not r[-1].startswith('error '):
+            r.append('ok')
+        body = ('\n'.join(r) + '\n').encode()
+        self.send_response(200)
+        self.send_header('X-Relish', sign(key, 'answer', nonce, hashlib.sha256(body).hexdigest()))
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def send_file(self, key, nonce, p):
+        with open(p, 'rb') as f:
+            n, h = os.fstat(f.fileno()).st_size, sha256(p)
+            self.send_response(200)
+            self.send_header('X-Relish-File', '%s %s' % (h, sign(key, 'file', nonce, h, n)))
+            self.send_header('Content-Length', str(n))
+            self.end_headers()
+            shutil.copyfileobj(f, self.wfile, 1 << 18)
+
+
+class Server(http.server.ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(self, st, address='', get=None):
+        self.phones, self.relish, self.nonces, self.nonce_lock = Phones(), Relish(st, get), {}, threading.Lock()
+        super().__init__((address, st.port), Handler)
+
+    def handle_error(self, request, client_address):
+        pass                                            # a phone that went away
+
+
+def addresses():
+    r = set()
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(('192.0.2.1', 9))                     # sends nothing: which of our addresses would be used
+        r.add(s.getsockname()[0])
+    except OSError:
+        pass
+    s.close()
+    return sorted(r) or ['this computer\'s IP address']
+
+
+def main(a):
+    if not a or a[0] not in ('pair', 'run', 'phones', 'forget', 'where'):
+        print(__doc__)
+        return 2
+    st, ph = Settings(), Phones()
+    if a[0] == 'pair':
+        name, d = re.sub(r'[^\w .-]', '', ' '.join(a[1:]))[:40] or 'phone', ph.all()
+        code = new_code()
+        d[name] = {'id': id_of(key_of(code)), 'key': base64.b64encode(key_of(code)).decode(), 'since': int(time.time())}
+        ph.save(d)
+        print('In the Relish app: Updates > Update server\n\n    Address   %s\n    Code      %s\n' % (' or '.join(addresses()) + ('' if st.port == 8737 else ':%d' % st.port), code))
+        print('The code is for "%s" and is not shown again. Then, on this computer: relish-server run' % name)
+    elif a[0] == 'phones':
+        for k, v in ph.all().items():
+            print('%-20s since %s' % (k, time.strftime('%Y-%m-%d', time.localtime(v['since']))))
+    elif a[0] == 'forget':
+        d = ph.all()
+        if d.pop(' '.join(a[1:]), None) is None:
+            print('no phone of that name; "relish-server phones" lists them')
+            return 1
+        ph.save(d)
+    elif a[0] == 'where':
+        print('settings     ', st.path)
+        print('boot images  ', st.images, *['\n    %-10s %d: %s' % (m, len(images(st, m)), ', '.join(x[0] for x in images(st, m)[:3])) for m in MODELS])
+        d = driver_tar(st)
+        print('driver       ', st.driver, '(' + (d[1] if d else 'not there') + ')')
+        print('IPA files    ', st.ipas, '(%d)' % len(ipas(st)))
+    else:
+        s = Server(st)
+        say('relish-server on', ' '.join('%s:%d' % (x, st.port) for x in addresses()) + ',', len(ph.all()), 'phone(s) paired. Ctrl-C ends it.')
+        try:
+            s.serve_forever()
+        except KeyboardInterrupt:
+            if s.relish.job and s.relish.job.state == 'running':
+                try:
+                    os.killpg(s.relish.job.p.pid, 15)
+                except OSError:
+                    pass
+            print()
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

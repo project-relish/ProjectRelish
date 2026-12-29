@@ -1,6 +1,6 @@
 #!/bin/bash
 # What does Liquid Glass's frosted fill read when the glass is clear, and which process holds the GPU's memory? Log lines only, no recording of pictures.
-# Needs relish-gpu 401. On the Mac:
+# Needs relish-gpu 401 or later. On the Mac:
 #   bash scripts/ios/glass-log.sh PHONE_IP            turns the log on, resprings, waits for the glass to go wrong (or not), fetches
 #   bash scripts/ios/glass-log.sh PHONE_IP --fetch    only fetches what the last run logged (it stays on the phone)
 # The glass does not have to become right again. Result: research/glass/log-MMDD-HHMM/ (gitignored)
@@ -69,5 +69,31 @@ print('read back by the client:', sum('glass-read:' in l for l in open(O + '/met
 print('what the fill read (texture index: written lately, long ago, never):')
 for k, v in R.most_common(12): print('  %5d  %s' % (v, k))
 if not n: print('no glass-log lines: relish-gpu 401 not on the phone, or the switch was never on')
+P
+echo "== the tint: what iOS asked for (face opacity) and what was drawn, for the large pieces of glass"
+python3 - "$O" <<'P'
+# A wrong fill is a right one without its tint: 8 to 11 steps darker on every channel, which is what face_opacity = 0 draws (tried on the Mac's GPU, 2026-12-28).
+# Asked for 1 and drawn without: the driver. Asked for 0: iOS itself (SpringBoard or Core Animation) wants clear glass.
+import collections, re, struct, sys
+P, F, marks, n = {}, collections.OrderedDict(), [], 0
+try: marks = [l.split()[:2] for l in open(sys.argv[1] + '/marks.txt')]
+except OSError: pass
+for l in open(sys.argv[1] + '/metal.log', errors='replace'):
+    m = re.search(r'backboardd\]: glass-params (\w{16}) \[.*?\] (\w+)', l)
+    if m: P[m[1]] = bytes.fromhex(m[2]); n += 1
+    if 'backboardd]: glass-end' not in l: continue
+    for part in l.split(' | ')[1:]:
+        m = re.match(r'\S+ \[(\d+), (\d+), (\d+), (\d+)\] (\w{16}).*? bgr (\d+) (\d+) (\d+)', part)
+        if not m or int(m[3]) * int(m[4]) < 60000: continue
+        q = P.get(m[5]); h = lambda o: struct.unpack_from('<e', q, o)[0]
+        # (the fill that computes its shape has its settings in another order: a highlight of negative height gives it away)
+        ask = 'not logged' if q is None or len(q) < 226 else 'computed shape' if h(216) < 0 else 'opacity %.2f offset %.3f' % (h(182), h(86))
+        c = F.setdefault(', '.join(m.groups()[:4]), collections.OrderedDict())
+        k = (ask, ' '.join(m.groups()[5:8])); t = l[:8]
+        c[k] = (c[k][0], t, c[k][2] + 1) if k in c else (t, t, 1)
+print('settings logged:', n, '(it stops at 6000)', ' marks:', ' '.join('%s=%s' % tuple(m) for m in marks if len(m) == 2))
+for r, c in sorted(F.items(), key=lambda x: -sum(v[2] for v in x[1].values()))[:8]:
+    print('  glass at', r)
+    for (ask, bgr), (a, b, k) in list(c.items())[:10]: print('    %s-%s %4d times: asked %-28s drawn bgr %s' % (a, b, k, ask, bgr))
 P
 echo "GLASS LOG DONE: research/glass/$(basename "$O")"

@@ -7,8 +7,9 @@
 #                                                  each one, 53 MB, to /var/local/NativeAdrenoMetal.bundle.*), GPU traces,
 #                                                  test clips and captures; empties our logs over 20 MB. Then report.
 #                                                  The driver in use (/System/Library/Extensions) is not touched.
+# Since 2026-12-28 the phone keeps its logs short by itself (relish-userland/ios/settings/relish-clean.c); this clears more, and shows everything.
 set -u
-[ $# -ge 1 ] || { sed -n 2,11p "$0"; exit 2; }
+[ $# -ge 1 ] || { sed -n 2,12p "$0"; exit 2; }
 ip=$1
 p() { ssh -o HostName="$ip" -o ConnectTimeout=8 guac "$@" 2>/dev/null </dev/null; }
 p true || { echo "phone not reached at $ip"; exit 1; }

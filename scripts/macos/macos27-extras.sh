@@ -21,7 +21,7 @@
 #   com.apple.clocksyncd disabled there (it blocks WindowServer: NOTES.md)
 #   com.apple.bluetoothd disabled there (it blocks the Language Chooser: NOTES.md)
 #   com.apple.mobileactivationd, com.apple.apsd disabled there (crash loops, 2026-12-11)
-#   work/UniXNU/build/adreno-metal-plugin-macos27/NativeAdrenoMetal.bundle (METAL_BUNDLE) -> /System/Library/Extensions,
+#   relish-gpu/out/m5-plugin/NativeAdrenoMetal.bundle (METAL_BUNDLE) -> /System/Library/Extensions,
 #       + NativeAdrenoMetal.publish
 set -euo pipefail
 R=${1:?usage: macos27-extras.sh ROOT}
@@ -249,19 +249,19 @@ PYEOF
 sudo chown 0:0 "$LOGIND"; sudo chmod 0644 "$LOGIND"
 echo "logind: clears stale first-run marker once per boot"
 
-# GPU: UniXNU's NativeAdrenoMetal plugin, macOS build (macOS bundle layout, Contents/MacOS with Turnip beside it), and the
+# GPU: relish-gpu's NativeAdrenoMetal plugin, macOS build (macOS bundle layout, Contents/MacOS with librelish_nmb beside it), and the
 # .publish marker (without it the plugin only runs its self-test and returns nil). The kernel names it in the
 # accelerator's MetalPluginName; WindowServer aborts every 30 s while Metal has no device (NOTES.md).
-MB=${METAL_BUNDLE:-$REPO/work/UniXNU/build/adreno-metal-plugin-macos27/NativeAdrenoMetal.bundle}
+MB=${METAL_BUNDLE:-$REPO/../../relish-gpu/out/m5-plugin/NativeAdrenoMetal.bundle}
 ext="$R/System/Library/Extensions"
-if [ -f "$MB/Contents/MacOS/NativeAdrenoMetal" ] && [ -f "$MB/Contents/MacOS/libvulkan_freedreno.dylib" ]; then
+if [ -f "$MB/Contents/MacOS/NativeAdrenoMetal" ] && [ -f "$MB/Contents/MacOS/librelish_nmb.dylib" ]; then
 	sudo rm -rf "$ext/NativeAdrenoMetal.bundle"
 	sudo cp -R "$MB" "$ext/NativeAdrenoMetal.bundle"
 	sudo chown -R 0:0 "$ext/NativeAdrenoMetal.bundle"
 	sudo find "$ext/NativeAdrenoMetal.bundle" -type d -exec chmod 0755 {} \;
 	sudo find "$ext/NativeAdrenoMetal.bundle" -type f -exec chmod 0644 {} \;
 	sudo chmod 0755 "$ext/NativeAdrenoMetal.bundle/Contents/MacOS/NativeAdrenoMetal" \
-		"$ext/NativeAdrenoMetal.bundle/Contents/MacOS/libvulkan_freedreno.dylib"
+		"$ext/NativeAdrenoMetal.bundle/Contents/MacOS/"*.dylib
 	sudo install -o 0 -g 0 -m 0644 /dev/null "$ext/NativeAdrenoMetal.publish"
 	# The system shader cache the render server fills (UniXNU SharedShaderCache.h systemcache::kWriterPath): owner _windowserver
 	# (88), mode 0755. UniXNU's kernel makes it at boot; here it is in the image (/private/var/tmp is not emptied at boot).

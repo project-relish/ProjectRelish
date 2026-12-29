@@ -82,6 +82,7 @@
 #include <CoreVideo/CoreVideo.h>
 #include <IOSurface/IOSurfaceRef.h>
 #include <VideoToolbox/VideoToolbox.h>
+#include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <os/log.h>
@@ -115,6 +116,7 @@
 #define GOP_BYTES	(16u << 20)
 #define SYNC_WAIT_MAX	300		/* frames dropped waiting for an IDR/I frame before sending anyway */
 #define MAX_FAILS	5
+#define HEIC_TILES	"/usr/lib/sweet-ffmpeg/heic_tiles.dylib"
 #define RX_MAX		(32u << 20)
 #define LOG_ERR_MAX	50		/* error lines per instance */
 
@@ -1849,4 +1851,13 @@ __attribute__((visibility("default"))) void ExampleIPBDecoderRegister(void)
 	}
 	if (info)
 		CFRelease(info);
+	/* HEIC pictures (video/heic): a second decoder, for tiles only, when scripts/ios/heic-install.sh has put it there */
+	if (access(HEIC_TILES, R_OK) == 0) {
+		void *h = dlopen(HEIC_TILES, RTLD_NOW | RTLD_LOCAL);
+		void (*add)(void) = h ? (void (*)(void))dlsym(h, "heic_tiles_register") : NULL;
+		if (add)
+			add();
+		else
+			say("no HEIC pictures: %s", dlerror());
+	}
 }

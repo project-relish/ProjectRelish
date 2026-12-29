@@ -275,16 +275,16 @@ if [ -f "$U/adspd" ] && [ -f "$U/tfa" ] && [ -f "$X/fw/modem-all/adsp.mdt" ]; th
 fi
 # 2026-11-20: everything the old phone root had by hand goes into the image (a fresh 80g root came up without the
 # GPU driver, Bluetooth, the switch files and the debugging tools).
-# GPU: the NativeAdrenoMetal bundle (newest build: METAL_BUNDLE, default the iOS 27 plugin build folder) + .publish.
-MB=${METAL_BUNDLE:-$TOOLS/../work/UniXNU/build/adreno-metal-plugin27/NativeAdrenoMetal.bundle}
-if [ -f "$MB/NativeAdrenoMetal" ] && [ -f "$MB/libvulkan_freedreno.dylib" ]; then
+# GPU: the NativeAdrenoMetal bundle (newest build: METAL_BUNDLE, default relish-gpu's last iOS 27 build) + .publish.
+MB=${METAL_BUNDLE:-$TOOLS/../../../relish-gpu/out/m5-plugin-ios27/NativeAdrenoMetal.bundle}
+if [ -f "$MB/NativeAdrenoMetal" ] && [ -f "$MB/librelish_nmb.dylib" ]; then
 	ext="$R/System/Library/Extensions"
 	sudo rm -rf "$ext/NativeAdrenoMetal.bundle"
 	sudo cp -R "$MB" "$ext/NativeAdrenoMetal.bundle"
 	sudo chown -R 0:0 "$ext/NativeAdrenoMetal.bundle"
 	sudo find "$ext/NativeAdrenoMetal.bundle" -type d -exec chmod 0755 {} \;
 	sudo find "$ext/NativeAdrenoMetal.bundle" -type f -exec chmod 0644 {} \;
-	sudo chmod 0755 "$ext/NativeAdrenoMetal.bundle/NativeAdrenoMetal" "$ext/NativeAdrenoMetal.bundle/libvulkan_freedreno.dylib"
+	sudo chmod 0755 "$ext/NativeAdrenoMetal.bundle/NativeAdrenoMetal" "$ext/NativeAdrenoMetal.bundle/"*.dylib
 	sudo install -o 0 -g 0 -m 0644 /dev/null "$ext/NativeAdrenoMetal.publish"
 	echo "GPU: NativeAdrenoMetal.bundle from $MB ($(shasum -a 256 "$MB/NativeAdrenoMetal" | cut -c1-16))"
 else

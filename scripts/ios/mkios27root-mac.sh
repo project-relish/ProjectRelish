@@ -14,8 +14,7 @@
 #   ROOT_NAME=NAME      output DIR/NAME.{sparseimage,cdr,simg} (default ios27-root)
 #   EXTRAS_FW=DIR       the firmware tree instead of extras/fw (tools/hotdogg-extras.sh makes hotdogg's)
 #   USERLAND_OUT=DIR    the built userland (default userland/out beside tools/)
-#   METAL_BUNDLE=DIR    the NativeAdrenoMetal.bundle build (relish-gpu's out/m5-plugin-ios27 one: relish-metal inside)
-#   RELISH_CLIENTS=...  with a relish-gpu bundle: the processes on relish-metal ("*" all; default none)
+#   METAL_BUNDLE=DIR    the NativeAdrenoMetal.bundle build (default relish-gpu's out/m5-plugin-ios27)
 #   HANDMADE=TAR        a phone's by-hand state (var/..., System/...) laid over the image last
 #   FS=apfs             2026-12-07: a case-sensitive APFS container instead of HFS+ -> NAME.apfs (the bare container,
 #                       cut from the GPT image by tools/apfs-container-extract.py) for a root file on userdata
@@ -364,41 +363,29 @@ if [ -f "$U/adspd" ] && [ -f "$U/tfa" ] && [ -f "$XF/modem-all/adsp.mdt" ]; then
 fi
 # 2026-11-20: everything the old phone root had by hand goes into the image (a fresh 80g root came up without the
 # GPU driver, Bluetooth, the switch files and the debugging tools).
-# GPU: the NativeAdrenoMetal bundle (newest build: METAL_BUNDLE, default the iOS 27 plugin build folder) + .publish.
-MB=${METAL_BUNDLE:-$TOOLS/../work/UniXNU/build/adreno-metal-plugin27/NativeAdrenoMetal.bundle}
-if [ -f "$MB/NativeAdrenoMetal" ] && [ -f "$MB/libvulkan_freedreno.dylib" ]; then
+# GPU: the NativeAdrenoMetal bundle (newest build: METAL_BUNDLE, default relish-gpu's last iOS 27 build) + .publish.
+MB=${METAL_BUNDLE:-$TOOLS/../../../relish-gpu/out/m5-plugin-ios27/NativeAdrenoMetal.bundle}
+if [ -f "$MB/NativeAdrenoMetal" ] && [ -f "$MB/librelish_nmb.dylib" ]; then
 	ext="$R/System/Library/Extensions"
 	sudo rm -rf "$ext/NativeAdrenoMetal.bundle"
 	sudo cp -R "$MB" "$ext/NativeAdrenoMetal.bundle"
 	sudo chown -R 0:0 "$ext/NativeAdrenoMetal.bundle"
 	sudo find "$ext/NativeAdrenoMetal.bundle" -type d -exec chmod 0755 {} \;
 	sudo find "$ext/NativeAdrenoMetal.bundle" -type f -exec chmod 0644 {} \;
-	sudo chmod 0755 "$ext/NativeAdrenoMetal.bundle/NativeAdrenoMetal" "$ext/NativeAdrenoMetal.bundle/libvulkan_freedreno.dylib"
-	# 2026-11-27: lower their PAC instructions (blraaz, retab, xpaci, ...) as the system's code was: the Kryo 485 has no
-	# FEAT_PAuth, so each one trapped into the kernel's emulation (sleh.c) -- every Metal/Vulkan call and return.
-	# NativeAdrenoMetal ~2,900 words, libvulkan_freedreno ~11,500. Settings scrolling 37-39 -> 55-57 fps. Idempotent.
-	sudo python3 "$PAC/lower-macho.py" "$ext/NativeAdrenoMetal.bundle/NativeAdrenoMetal" \
-		"$ext/NativeAdrenoMetal.bundle/libvulkan_freedreno.dylib"
+	sudo chmod 0755 "$ext/NativeAdrenoMetal.bundle/NativeAdrenoMetal" "$ext/NativeAdrenoMetal.bundle/"*.dylib
+	# (its PAC instructions are lowered by its own build: relish-gpu build-m5-plugin.sh)
 	sudo install -o 0 -g 0 -m 0644 /dev/null "$ext/NativeAdrenoMetal.publish"
 	echo "GPU: NativeAdrenoMetal.bundle from $MB ($($SHA "$MB/NativeAdrenoMetal" | cut -c1-16))"
-	# 2026-12-13: a relish-gpu bundle (TARGET=ios27 sh build-m5-plugin.sh: relish-metal, the native Metal driver, beside
-	# the stock path) carries librelish_nmb.dylib (lowered by its build). RELISH_CLIENTS (default empty: every process on
-	# the stock path) becomes /var/local/relish-metal-clients ("*" all, one process name a line, "-NAME" never), plus
-	# the shared shader cache and the log every process may write.
-	if [ -f "$MB/librelish_nmb.dylib" ]; then
-		sudo chmod 0755 "$ext/NativeAdrenoMetal.bundle/librelish_nmb.dylib"
-		sudo install -d -m 0755 "$R/private/var/local"
-		printf '%s' "${RELISH_CLIENTS:-}" | tr ' ' '\n' | sudo tee "$R/private/var/local/relish-metal-clients" >/dev/null
-		sudo chown 0:0 "$R/private/var/local/relish-metal-clients"; sudo chmod 0644 "$R/private/var/local/relish-metal-clients"
-		C="$R/private/var/local/relish-shader-cache/mesa_shader_cache"
-		sudo install -d -m 1777 "$R/private/var/local/relish-shader-cache" "$C" "$R/private/var/local/relish-shader-cache/m2v" "$R/private/var/local/relish-shader-cache/nir"
-		for a in 0 1 2 3 4 5 6 7 8 9 a b c d e f; do for b in 0 1 2 3 4 5 6 7 8 9 a b c d e f; do sudo install -d -m 1777 "$C/$a$b"; done; done
-		sudo install -o 0 -g 0 -m 0666 /dev/null "$C/index"
-		sudo install -o 0 -g 0 -m 0666 /dev/null "$R/private/var/local/relish-metal.log"
-		# crash-guard counters a "?NAME" client entry uses (SpringBoard runs as mobile and cannot create them itself)
-		for g in backboardd SpringBoard; do sudo install -o 0 -g 0 -m 0666 /dev/null "$R/private/var/local/relish-metal-guard-$g"; done
-		echo "GPU: relish-metal inside (clients: ${RELISH_CLIENTS:-none})"
-	fi
+	[ ! -f "$ext/NativeAdrenoMetal.bundle/relish-air-warm" ] || sudo chmod 0755 "$ext/NativeAdrenoMetal.bundle/relish-air-warm"
+	# the shared shader cache, and the log every process may write
+	sudo install -d -m 0755 "$R/private/var/local"
+	C="$R/private/var/local/relish-shader-cache/mesa_shader_cache"
+	sudo install -d -m 1777 "$R/private/var/local/relish-shader-cache" "$C" "$R/private/var/local/relish-shader-cache/nir"
+	for a in 0 1 2 3 4 5 6 7 8 9 a b c d e f; do for b in 0 1 2 3 4 5 6 7 8 9 a b c d e f; do sudo install -d -m 1777 "$C/$a$b"; done; done
+	sudo install -o 0 -g 0 -m 0666 /dev/null "$C/index"
+	sudo install -o 0 -g 0 -m 0666 /dev/null "$R/private/var/local/relish-metal.log"
+	# the crash guard's counters (relish-gpu tools/m5/relish_plugin.c; SpringBoard runs as mobile and cannot create its own)
+	for g in backboardd SpringBoard; do sudo install -o 0 -g 0 -m 0666 /dev/null "$R/private/var/local/relish-metal-guard-$g"; done
 else
 	echo "ERROR: no NativeAdrenoMetal bundle at $MB (set METAL_BUNDLE): the root would have no GPU" >&2; exit 1
 fi

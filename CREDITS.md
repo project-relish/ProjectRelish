@@ -26,6 +26,7 @@ files sit next to the code. Anything missing here is an oversight: please open a
 | NativeMetal contributors (UniXNU's bridge) | relish-userland `*/metal2/bridge` | Metal → Vulkan bridge | MIT |
 | [metal2vulkan](https://github.com/steelbrain/metal2vulkan) | relish-userland `*/metal2/bridge/patches` (patches; fetched at build) | Metal on Vulkan | GPL-2.0-or-later OR LGPL-3.0-or-later |
 | [Mesa](https://mesa3d.org) / Turnip / freedreno | fetched at build (`*/mesa`, `*/turnip` hold scripts and patches) | Adreno Vulkan / GL | MIT |
+| [FFmpeg](https://ffmpeg.org) 8.1 | not in a repository: built apart, installed as shared libraries by `scripts/ios/heic-install.sh` | HEVC decoder for HEIC pictures | LGPL-2.1-or-later |
 | Linux msm kernel (`sde_dbg.c`) | relish-userland `macos/usb/dbgbus_sm8150.h` (a table) | DP debug bus names | GPL-2.0-only |
 | [Carlito](https://fonts.google.com/specimen/Carlito) font | relish-shim `shim/art` (rendered into the menu pictures) | Menu picture lettering | OFL-1.1 |
 

@@ -32,7 +32,7 @@ xcrun --sdk iphoneos clang -arch arm64 -mios-version-min=16.0 -isysroot "$(xcrun
 F="xcrun --sdk iphoneos clang -arch arm64 -mios-version-min=16.0 -isysroot $(xcrun --sdk iphoneos --show-sdk-path) -O2 -Wall -Wextra -Wno-unused-parameter -Wno-unused-function"
 $F -Iwland -o "$W/adspd" adsp/adspd.c adsp/edge.c wland/smem.c wland/qmi.c wland/pmem.c
 (cd wland && $F -o "$W/wland" wland.c smem.c pmem.c glink.c link.c qmi.c rmtfs.c pdmapper.c tftp.c scm.c wlfw.c radio.c ipnet.c \
-	bridge.c dms.c gnss.c mdm.c -framework IOKit -framework CoreFoundation)
+	bridge.c dms.c gnss.c mdm.c gps5g.c -framework IOKit -framework CoreFoundation)
 codesign -f -s - "$W/slpid" "$W/adspd" "$W/wland"
 echo "== built; installing on $1"
 # all three or none: they share the DSP lock (wland/dsplock.h). The old ones stay as NAME.prev.

@@ -102,9 +102,9 @@ VTVideoDecoderClass (version 3), confirmed from AV1's code:
 | 0x28 | copySerializableProperties | NULL in AV1 |
 | 0x30 | canAcceptFormatDescription | `Boolean (*)(VTVideoDecoderRef, CMFormatDescriptionRef)` |
 | 0x38 | finishDelayedFrames | `OSStatus (*)(VTVideoDecoderRef)` |
-| 0x40 | (tile) start tile session | `(decoder, tileSession, formatDescription)`: leave NULL |
-| 0x48 | (tile) decode tile | 7 arguments: leave NULL |
-| 0x50 | (tile) finish delayed tiles | `(decoder)`: leave NULL |
+| 0x40 | (tile) start tile session | `(decoder, tileSession, formatDescription)`: calls `VTTileDecoderSessionSetTileDecodeRequirements(tileSession, buffer attributes, tile requirements)`; `video/heic/heic_tiles.c`, checked on macOS 27.2 |
+| 0x48 | (tile) decode tile | `(decoder, tile, sampleBuffer, crop offset {x, y}, crop size {w, h} (-1: all), canvas, offset in it {x, y}, flags, VTDecodeInfoFlags *)`, the pairs as two int32 in one register; always answer by `VTTileDecoderSessionEmitDecodedTile(tileSession, tile, status, infoFlags, canvas)` and return 0: a returned error is swallowed and the caller waits for ever |
+| 0x50 | (tile) finish delayed tiles | `(decoder)` |
 
 VTVideoEncoderClass (version 3), from AV1's code:
 
