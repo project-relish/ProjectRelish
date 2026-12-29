@@ -1,5 +1,40 @@
 # Changelog
 
+## 2026-12-29 (testing): relish116: Liquid Glass over a video gets the video's current picture; not tested on a phone yet
+- Glass over a playing video flickered a little. iOS reads the video there through a colour picture our GPU driver makes from each video buffer, again only when the buffer's change counter has moved. The kernel's video decoder and scaler never moved it, so
+  the glass could be drawn from old pictures. They do now. **Guess**: that this is all of the flicker.
+
+## 2026-12-29 (testing): driver 441: games' frames reach the display sooner, for every app; works: all games tried run (Balatro not tried)
+- Minecraft with the switch of 440: 66-73 frames a second (24 this morning), no frame over 32 ms, no flicker seen (minecraftpe-1229-0959). It is the default now; `/var/local/relish-late-present` goes back to handing a frame over when the GPU is done.
+- Less bookkeeping for each buffer, texture and sampler an app sets.
+
+## 2026-12-29 (testing): driver 440: a crash when a short piece of GPU work was done at once; works
+- iOS could be told "queued" about work that was finished and gone already. Found with the early hand-over switch in Minecraft; any app could hit it. The switch (`/var/local/relish-early-present`, off) can be tried again.
+
+## 2026-12-29 (testing): relish115: the GPU's clock follows the longest piece of work; works
+- Minecraft, one run with both rules: 48-55 frames a second against 47, none over 50 ms, slow frames need 10 ms of the GPU instead of 19 (minecraftpe-1229-0954).
+- In Minecraft the GPU was at 345 MHz of 675, 64-76 % busy, while the game waited for it: the rule goes by the average load. The better rule (relish103) never worked: it was only told of work that came in through an old call our driver does not use, so the
+  longest piece was always 0 us. It is told now, the GPU's own interrupt ends the piece, and the rule is on (`kern.sweet_gpufreq_frame_us`: 5500, 0 as before). To watch: battery and warmth.
+- `scripts/ios/crash-pull.sh PHONE_IP`: the crash reports of the last hour.
+
+## 2026-12-29 (testing): driver 439: Minecraft's drawing thread no longer works for a log that is off; works: 44-57 frames a second
+- 36 % of the time of the thread that draws Minecraft went into the inputs of a debug log line that was never written, one for each object drawn. Gone, for every app.
+- `/var/local/relish-early-present` (off): an app's finished frame goes to iOS when the GPU has it in its queue, not when it is done. It crashes; left off.
+
+## 2026-12-29 (testing): driver 438: less waiting in circles in games; works, no clear gain in frames
+- Our driver's own thread spun 1-2 ms after every piece of a game's frame, on a fast core the game needed. ~0.1 ms now; the system's drawing keeps the long wait.
+- `app-slow.sh` samples the drawing and the main thread by themselves (`swprof`, `app-prof.py`): how long each runs, in whose code, and what it waits for.
+
+## 2026-12-29 (testing): driver 437: games draw on the big cores; works: Minecraft from 24 to 39-45 frames a second
+- Minecraft: 24 frames a second in a world with the GPU only 20 % busy (minecraftpe-1229-0924). It gives its threads very low priorities, which our scheduler takes for background work: the thread that draws was on a slow core in 7 of 10 looks. The driver knows
+  that thread (it presents) and now gives it a priority the kernel keeps on the fast cores. Apps that say they are games get it at the usual priority too.
+- The other GPU clock rule (`kern.sweet_gpufreq_frame_us=5500`) gains nothing in Minecraft: the clock was at its top already. It also never measured anything ("longest work 0 us"). `app-slow.sh` shows the threads' priorities; its clock comparison only with `clock`.
+
+## 2026-12-29 (testing): driver 436: glass in landscape apps; works on the 7T Pro 5G
+- Liquid Glass showed sideways, sharp pieces of other places in every landscape app. iOS draws landscape through a Metal feature of Apple's GPUs (the picture is turned while it is stored) and reads it back upright; our driver gave it the landscape picture instead.
+  iOS now draws landscape straight into the upright screen, as it does itself when it compresses its framebuffer. That also saves a full-screen pass in every landscape frame.
+- 434 (landscape without the GPU's tile memory) changed nothing and is out again.
+
 ## 2026-12-29 (testing): relish114: "Home Screen without sbkeep" in the boot menu; works
 - iOS no longer started after a respring with a trial version of sbkeep (a probe that was never part of it). With this boot option the kernel tells SpringBoard that `/var/local/sbkeep.off` is there, so sbkeep does nothing: a way back without SSH.
 

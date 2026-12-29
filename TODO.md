@@ -7,6 +7,7 @@ IP = the phone.
 ## To test
 
 ### iOS
+- **Driver: less CPU time for everything that draws** (`../PROMPT-DRIVER.md`, 2026-12-29). Control Center is still rough (82.6 %), the GPU is busy in 17 % of the samples there and our driver is on the stack in 48 % of the render thread's busy ones. General work, nothing aimed at Control Center alone.
 - **Steady 90 Hz (`../PROMPT-SMOOTH-90HZ.md`)**: the owner, 2026-12-29 08:41: "home screen stutter seems completely gone". Works on the phone since 08:40 with relish114, driver 433 and sbkeep 10 to 12, also after a full restart. The first session ended at 07:17: a probe in sbkeep crashed SpringBoard at every start (two crash reports, "PROBE on" in gl.log)
   and iOS no longer came up. Got back with the boot option "Home Screen without sbkeep". "No Metal" on that boot was the driver's crash guard after boots that were cut short; no backboardd crash report.
   - **98 % cannot be reached on `pages` with the score as it is**: 1.2 to 1.5 of the misses a swipe are no hitches. The Clock icon on page 1 moves its hand every 8 refreshes, and its idle frames count when the page already stands (0.6 to 1.0 a swipe, "back to page 1 from 2"); an idle frame just
@@ -29,7 +30,11 @@ IP = the phone.
   - Compare 401 with 424 by `hitch.sh` and `app-slow.sh`. After a day: look for "pipeline refused" in the driver's log.
   - Fetch `/var/local/relish-shader-cache/air-recipes/bc` once: 1,051 of the recorded kernels cannot be compiled offline without it.
 - **Tessellation** (416): nothing on the phone is known to use it. Next: a SceneKit or game scene with it; look for holes, inside-out surfaces, wrong shapes.
-- **GPU clock** (relish103, last line of TONIGHT.md): `sysctl kern.sweet_gpufreq_frame_us=5500` against 0, no reboot between: `app-slow.sh IP minecraftpe` and `hitch.sh IP 60` with each, and the battery's draw. If it gains, make it the default.
+- **Glass over video** (2026-12-29, relish116): a minor flicker reported with driver 441. Look at with relish116: Control Center and the player's own buttons over a playing video, portrait and landscape; a paused video; Photos; Safari. If it still flickers:
+  does the picture switch between the display's video layer and the GPU (`sysctl kern.sweet_fb_video`, before and after)?
+- **Minecraft and other games** (2026-12-29): Minecraft 24 -> 66-73 frames a second with drivers 437 to 440 and relish115; with 441 all the owner's games seem to work and heat seems ok. Left: Balatro (OpenGL) on 441; battery over a longer time; frame times of the other games (`app-slow.sh`) if one feels slow.
+- **Subway Surfers did not end when asked** (2026-12-29 09:10, driver 436): Unity's thread waited in our waitUntilCompleted for work that never came back (crash/1229-0951). **Safari** was ended three times for not answering, 09:01-09:02: its main thread waited for another process. AegirPoster (astronomy wallpaper) aborts: `-[CAMetalLayer setPixelFormat:]` refuses a format (our device says it has fewer).
+  Then the kernel: an app's own low priorities are no background work either (the server thread stays on the A55s); the render thread on the prime core.
 - **Fast Wi-Fi, 802.11n and ac** (step 10), with the private address, the phone's own address and the 2.4 or 5 GHz choice in Settings.
 - **Screen recording** (step 11): `kern.sweet_capture`. If it is still slow, look at the picture's size (over 2560x1440 the encoder refuses) and at vtvenc's 12 frames in flight.
 - MTLAssetUpgraderD aborts after an app with precompiled Metal shaders is installed: the driver's device answers nothing to `targetDeviceArchitecture`. Harmless: it only makes shaders for Apple's GPUs anew.
@@ -84,11 +89,11 @@ IP = the phone.
 - **iOS root full**: at about 28,000 free blocks (110 MB) iOS gets into a respring loop after the passcode, then reboots (cause: history, "Storage"). A cleaner, limits and a warning are built, to test (step 13b). `scripts/ios/disk-space.sh IP [clean]` still reports everything and clears more (old drivers, GPU traces).
   Left: iOS's log service has no limit of its own that we know how to set, so its files are cleaned from outside. Files of other programs are only named (`relish-clean status`, "big="). A bigger root (~39 GiB, fixed) is not needed for now.
 - **HEIC pictures**: built, to test (step 9b). Left: 12-bit and 4:0:0 with 12 bits are refused (no such file seen); a picture is decoded by the CPU, so a page full of big photos may be slow. Next: time it on the phone; if slow, let the Venus decoder do 8-bit tiles.
-- **Liquid Glass loses its frosted fill** after any app was in landscape once, until a respring. The tint is missing (`face_opacity` 0 gives exactly the wrong colours); whether iOS asks for 0 or the driver reads 0 is not known. The shaders are cleared (relish-gpu/GLASS.md).
+- **Look again with driver 436** (it fixed the glass during landscape; the same sideways reads may have caused this): **Liquid Glass loses its frosted fill** after any app was in landscape once, until a respring. The tint is missing (`face_opacity` 0 gives exactly the wrong colours); whether iOS asks for 0 or the driver reads 0 is not known. The shaders are cleared (relish-gpu/GLASS.md).
   Next: `bash scripts/ios/glass-log.sh IP` (step 1); it says which. If the picture flickers instead: `ssh guac sysctl -n kern.sweet_gpu_stuck` right away (did the resets go up?).
 - **Stutter in the interface**: 3.8 % of frames late on relish76. Left: SpringBoard's own work (4.7 of 7.5 s), the render thread waiting for the encode thread (0.3 s) and the driver lock (0.2 s), the first opening of Control Center (124 ms).
   Next: `hitch.sh IP 60` with 424 (step 4), then fix what it names. Candidates: no copy of the small video picture when nothing shows it, no UI blit when only the video changed, clocks that rise too late, a busy process. Numbers: history, "Interface".
-- **Control Center** is slow: 12.6 ms of GPU a frame at the 90th percentile, 90 Hz needs 11.1. Next: `hitch.sh` while opening it (is the rest the CPU?), then fewer or merged glass passes.
+- **Control Center** (feels fine to the owner with driver 436, 2026-12-29; low priority) was slow: 12.6 ms of GPU a frame at the 90th percentile, 90 Hz needs 11.1. Next: `hitch.sh` while opening it (is the rest the CPU?), then fewer or merged glass passes.
 - **Typing feels a bit late** (on hold since 2026-12-23): the usual key is ~10 ms, the slowest 10 % ~55 ms, the worst ~126 (`kern.sweet_touch_lag`). Next: let the kernel record what each core ran during every key over 40 ms; ask whether the key pop-up or the letter is late, and in which apps;
   `scripts/ios/keyboard-lag.sh` while it lags.
 - **Boot time**: slpid runs 52 to 55 s after the kernel start, wland once at 30 s and once after 52; load average 48 three minutes in (the busy ones are iOS's own: WeatherWidget, duetexpertd, runningboardd, PosterBoard). Next: find out where the time goes.
