@@ -6,6 +6,90 @@
 - `ios27-source-tars.sh` also makes the AppOS tar and has a Linux way; `ios27-overlays.sh` and relish-shim's `tools/pac/lower-*.py`: the step without pointer authentication, which was in no repository until now.
 - How to: `docs/hfs-roots.md`. Checked with Apple's fsck_hfs, a second reader, and a pretend phone.
 
+## 2026-12-28 (testing): updates from your own computer, Sileo, GPS on the 7T Pro, macOS sound, Bluetooth and fast monitors (relish105); not tested on a phone yet
+- **relish-server** (`server/relish-server`, Python, Mac or Linux) and the Relish app's Updates (app 1.2): boot images, the graphics driver, the helpers and IPA files from your own computer. It does nothing unless a paired
+  phone asks; requests are a fixed list, answers and files are signed with the pairing code (HMAC-SHA256), not encrypted. No Apple files are handed out. "iOS version" only says what is new and whether it is known to work.
+- **`/dev/sweetbootb`** (relish105, root): writes boot_b and nothing else. The app takes only an image that says it is for this phone, reads it all back and writes its header last.
+- **Sileo and tweaks** (Relish app, not installed by default): Sileo 2.5.1 and ElleKit 1.2 from their makers' repositories, only the exact files known here. Tweaks load into SpringBoard; after three crashes in a row it starts
+  without them. Not for single apps yet.
+- **GPS on the 7T Pro 5G**: from its SDX55, whose link is woken for it (`/dev/sweetmhi_ipcr`, `wland gps5g`). On both phones the modem is asked for fixes only while something uses the location. `/var/local/gps5g.off` turns it off.
+- **macOS**: Wi-Fi, sound, microphone and Bluetooth are built from iOS's sources, so it has everything iOS has (802.11n/ac, private addresses, the DSP locks, resting hardware). `scripts/macos/macos27-helpers-install.sh` installs
+  them, with the 24 MHz clock read without a kernel trap in macOS's cache. Bluetooth is started only once its chip answers, and taken out again if its daemon keeps stopping.
+- **macOS monitors**: modes up to 2560x1440 at 120 Hz are offered in Displays (460 MHz display clock, above 430 MHz of pixels two mixers; DisplayID blocks are read). A monitor starts with the mode it had before; a fast one that
+  does not come up is left for the first and not offered again (`/var/local/dp/skip-modes`).
+- **macOS ultrawide monitors**: 3840x1080 is offered too (any mode up to 4096 wide that fits the kernel's 18 MB buffer), drawn in two halves, up to 120 Hz (99.7 % of what the dock's two lanes carry, with CVT-RB2 timing); chosen in Displays, never the mode a monitor starts with.
+  `dpaux dock mode=3840x1080@90` tries a rate the monitor does not list. Checked with a made-up monitor only. 3440x1440 and 5120x1440 do not go (buffer).
+- Checked off the phone: the server with a pretend phone (31 checks) and the phone's program with the real server (31, with files changed on the way), the Sileo installer with pretend repositories, the crash counter, the mode
+  list with a made-up monitor; every changed kernel file compiles for iOS and macOS. The Objective-C programs were only checked against stand-in headers.
+
+## 2026-12-28 (testing): 802.11n and ac (wland); not tested on a phone yet
+- wland joined as a plain 802.11a/g station: 54 Mbit/s at most. Now 802.11ac at 5 GHz (two streams, 80 MHz: 866 Mbit/s on the air) and 802.11n at 2.4 GHz (20 MHz: 144). `wland/ht.h` has the choice and the elements,
+  after Linux's ath10k (ISC); the firmware does the reordering and the block acknowledgements by itself.
+- Should an access point or the firmware not take it, or nothing come back within 8 s of a join, the next try is simpler (80, 40, 20 MHz, then 802.11a/g as before), by itself, until wland starts again.
+  `/var/local/wifi-legacy` keeps to 802.11a/g. `/var/local/wifi-events.log` says how each join went.
+- Room for more: 1024 receive buffers (256), 256 frames on their way out (64); what does not fit waits in the kernel instead of being dropped. The kernel's own queue (256) and the Wi-Fi type in Settings come with the first
+  kernel after relish104; wland works with relish104 as well.
+- Checked off the phone: `ht-test.c` (and 300,000 damaged beacons), and whole joins of the real radio code with a pretend router that takes it, refuses it, or stays silent.
+
+## 2026-12-28 (testing): Wi-Fi addresses and the band (relish104, wland); not tested on a phone yet
+- **Private Wi-Fi Address** works: iOS sends one with each join, and the kernel dropped it, so Settings showed an address the network never saw. The radio's station is now made anew with that address before the
+  join, and en0 takes it before DHCP asks. Off in Settings means the phone's own address.
+- **The phone's own address** is the one Android has, read once a boot from OnePlus's file in the partition `persist` (`kern.sweet_wifi_mac`, root only, nothing is written). Before, it was made up from the chip's serial
+  number. `/var/local/wifi-mac` still overrides it. The logs show the first half of an address only. **The router gives the phone another IP address after this.**
+- **2.4 or 5 GHz in Settings > Wi-Fi > (i)**: Apple's own row, behind a switch that iOS 27.2 leaves off (`WiFiBand`); `helpers-install.sh` turns it on. The Wi-Fi type beside it is answered too, and says 802.11a or g: that is
+  how wland joins (54 Mbit/s at most; see TODO.md).
+- A network that no scan has heard yet gets one more scan before the join fails: for a hotspot or a CarPlay screen that has just been switched on.
+- `scripts/ios/carplay-log.sh PHONE_IP`: records what iOS does while a CarPlay screen connects.
+- Checked off the phone: the kernel files compile for iOS and macOS; the address reader finds the address in a copy of a 7 Pro's `persist`; the order of the station's steps in a small test.
+
+## 2026-12-28 (testing): more Metal functions, less CPU work a draw (relish-gpu 406-421); not tested on a phone yet
+- **406-409, 415**: argument buffers, several threadgroup buffers in one kernel, dispatches whose size the GPU reads, clip distances, compare-exchange, the viewport and layer in a fragment function, render passes without attachments,
+  writes to cube textures. 21,566 of the 25,326 functions in this Mac's own libraries are translated (19,885 with 405), none lost.
+- **416**: tessellation. Its shaders give the same results as this Mac's GPU; the picture has not been seen on a phone.
+- **417-421**: running out of GPU memory fails cleanly instead of ending the process; about a fifth of the GPU's setup work for every draw; cube texels in kernels, the triangle's number in fragment functions.
+- 506 of iOS's own fragment shaders compared with this Mac's GPU: no fault found in our compiler.
+- **410-414**: less work around every draw. On the Mac, with a pretend GPU, about 11% less CPU time a draw; not measured on a phone.
+- Each change can be left out of a build (`relish-gpu/flags.sh`). Not there yet: ray tracing, 8x8 SIMD-group matrices.
+
+## 2026-12-28 (testing): the graphics driver without metal2vulkan (relish-gpu 402-405), GPU clock (relish103); not tested on a phone yet
+- **402**: what still went to metal2vulkan is translated by our own compiler: pipelines without a fragment function or without rasterization, linked functions, whole-number vertex formats read as fractions, indirect draws that start
+  within the index buffer, colour formats 40 to 44, two of the camera's three odd kernels. **403**: our own reader of Metal libraries, reflection, tables and device answers; comparing with an app's own sampler (shadow maps) works by reading, it
+  cannot have since 322. **404**: metal2vulkan deleted; what the compiler refuses is refused with a reason, as Metal does it. **405**: the bundle without Turnip and the old bridge, 43 -> 16 MB.
+- Checked on the Mac only, with a new offline test (`relish-gpu/build-offline.sh`): 1,067 recorded pipelines and 25,326 functions of macOS's libraries through the real driver code on a pretend GPU. Nothing that built before is refused, and those shaders
+  come out the same instruction for instruction. The results of the functions that were added were compared with Apple's GPU where a kernel can show them.
+- 405's crash guard: after three starts of backboardd or SpringBoard that die within 30 s, iOS draws once without the GPU. Apps still patched with ANGLE need `angle-app.sh APP --no-angle` first: Turnip is gone.
+- relish-xnu: the GPU's clock can follow the longest stretch of work instead of only the average (`sysctl kern.sweet_gpufreq_frame_us=5500`; **0, off, by default**). At 61 % busy the clock stayed at its lowest, 257 MHz, in Minecraft, by design:
+  80 % was aimed at. Simulated, that load settles at 499 MHz and 5 ms a frame instead of 10. In every kernel built from the tree after 17:36 that day.
+- Liquid Glass after landscape: what is missing is the tint (relish-gpu/GLASS.md). Whether iOS leaves it out or the driver is still open; `glass-log.sh` now says which.
+- `compute-test.sh --log` and `glass-log.sh` read the new drivers' logs; the image scripts take relish-gpu's bundle by default.
+
+## 2026-12-28 (testing): macOS trackpad gestures (relish103); not tested on a phone yet
+- Two fingers scroll with the phases and the coasting of a Mac's trackpad, and zoom when they move apart or together. Four fingers swipe: sideways to the next space, up to Mission Control, down to the
+  app's windows, together or apart for Apps and the desktop. As before: tap, tap and drag, two-finger tap for a right click, three fingers drag, five switch to the touchscreen.
+- The pointer no longer jumps when a finger is added or lifted, and three fingers wait 70 ms for a fourth before they hold the button.
+- `kern.sweet_pad_gestures` (1 zoom, 2 four-finger swipes, 4 scroll phases and coasting; 7 is all) and `kern.sweet_pad_flip` (1 sideways, 2 up and down, 4 together and apart: the other way round).
+- `iokit/Kernel/arm/hid/SweetPad.h` decides what the fingers mean; `tests/sweetpad-test.c` runs it on any computer (28 checks pass, 400,000 random touches among them). Whether WindowServer takes the zoom and
+  swipe events from our service only a phone can show.
+
+## 2026-12-28 (testing): macOS charges through the dock (relish101); not tested on a phone yet
+- A USB-C PD brick plugged into the dock while it is in use was not noticed, depending on which way round the dock's plug was in the phone. For the change of power direction the PD chip's line has to be pinned to the
+  plug's side, as OnePlus's driver does; ours did not, so with the plug on CC2 it always failed and PD stayed off until the dock was unplugged.
+- The dock gave 5 V 500 mA where One UI gets 3 A: we now speak PD 3.0 first (down to 2.0 when the partner does), and say so when an offer is too small.
+- The charger's input limit follows the PD contract, up to 3 A; it went by the plug's resistor alone. The battery still takes 2 A at most.
+- The phone asks the dock now and then whether it has power, and asks for the change itself when the dock does not. Failed changes start the connection anew, at most twice in two minutes.
+- `sysctl kern.sweet_pd` shows the contract and the charger's limit (the line that begins with PD); `kern.sweet_pd_rev=2` begins with PD 2.0 from the next plug-in on.
+- Checked against a simulated dock: the old code fails with the plug on CC2 and stays at 500 mA on CC1, as on the phone in December; the new code reaches 3 A in both.
+
+## 2026-12-28 (testing): apps from IPA files (Relish app 1.1, relish100); not tested on a phone yet
+- **Install an app** in the Relish app: choose an IPA file, or share one to Relish from Files or Safari. `relish-ipa` unpacks it, signs every program in it ad hoc on the phone (`machosign.c`, our own:
+  no Mac, no ldid), keeps the app's own entitlements as `resign-app.sh` does, and puts it into /Applications whole or not at all. An update keeps the data. Refused, with the reason: App Store-encrypted copies, apps for
+  iPad, the simulator or a newer iOS, anything that would replace a system app, damaged files.
+- **Installed apps**: every app that is not Apple's, with the switches **More memory** (Apple's two memory entitlements; the kernel sets no limit per app here anyway) and **JIT**; remove, for those installed here.
+- relish-xnu: an app signed with `org.relish.jit` starts as if a debugger were attached (CS_DEBUGGED), which emulators look for; no StikDebug. `kern.sweet_jit` says the kernel has it. `kern.sweet_tweaks` (0) does the same for every
+  process started afterwards: the ground for tweaks, used by nothing yet.
+- Laid out in the app, not made yet: boot image, iOS version and driver updates from a server on one's own computer, and Install Sileo.
+- Checked off the phone: the signer's hashes page by page and its DER entitlements against rcodesign's (the same bytes), 1,500 damaged programs, the installer and helper on Linux with 20 bad IPA files; the kernel files compile for iOS and macOS.
+
 ## 2026-12-28 (testing): graphics memory, and the glass looked into (relish-gpu 397-401)
 - relish-gpu 399 (works): backboardd held 3.3 GB of graphics buffers soon after a respring, 1.0-1.3 now. Freedreno's store of idle buffers stops at 384 MB, idle heap textures at 128 MB a heap.
   With Minecraft open 44 % of the memory is free instead of 26.

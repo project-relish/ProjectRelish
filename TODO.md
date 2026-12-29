@@ -34,9 +34,12 @@ Updated 2026-12-10. Phone notes and this file are the same list; this file wins.
   back when the recording stopped. 397's log (log-1228-0719): in the App Library, while it looked wrong, every frame had the fill drawn over the folders, on both screen buffers: so
   the fill draws but reads or gives the wrong thing. 398 (texture numbers never reused) did not fix it. 399 (textures marked aliasable for ever by address) did not either. 399's log: the fill's blurred background is drawn anew, 1-3 encoders before. 400 logs the fill's uniforms and the colours it leaves (`scripts/ios/glass-log.sh`).
   **2026-12-28: the trigger is landscape**, not Minecraft or load: Safari turned sideways once is enough. backboardd then draws into 2868x1320 images of its own (`rotatedTextureOnSurface`,
-  the frontend) and turns them onto the screen; back upright it draws into the screen's surfaces again, with the same passes, and the glass stays clear. 400's log (log-1228-0824): iOS sends the same
-  settings before and after; the fills that read the shape from an image (`glass_background_cr`) come out 8-9 levels darker after landscape, those that compute it (`glass_background_sdf_cr`) stay
-  right. So it is the driver. The recorded inputs replay right in a fresh process. `scripts/ios/glass-probe.sh` (probe-1228-0829): not the culling, skipped
+  the frontend) and turns them onto the screen; back upright it draws into the screen's surfaces again, with the same passes, and the glass stays clear. 400's log (log-1228-0824): the fills that read the shape from an image (`glass_background_cr`) come out 8-9 levels darker after landscape, those that compute it (`glass_background_sdf_cr`) stay
+  right. The recorded inputs replay right in a fresh process.
+  **Evening of 2026-12-28 (relish-gpu/GLASS.md):** what is missing is the glass's tint: `face_opacity` 0 instead of 1 gives exactly the wrong colours (replayed on the Mac's GPU, one input at a time);
+  the shape picture and the blurred background are not it. Whether iOS asks for 0 or the driver reads 0 is **not known**: 400's log had stopped recording settings (1,500) before the first wrong fill, so "the same
+  settings before and after" was never shown. `glass-log.sh` answers it now, with 401 or later.
+  `scripts/ios/glass-probe.sh` (probe-1228-0829): not the culling, skipped
   re-binds, passes overlapping, GMEM, the texture pool or the parked heap textures. Two fills with identical settings came out one wrong, one right. Next: 401, the pictures themselves.
 - **Memory with Minecraft (2026-12-28, 10 GB):** free memory went from 61 % to 21 % in about a minute, and the processes `ps` lists do not add up to it. relish-gpu 398's log: backboardd 3336 MB of GPU buffers 17 s after a respring. 399 limits both places that kept them: 1.0-1.3 GB, 44 % free with Minecraft open.
   Before: open; whether it is older than relish65 is not known.
@@ -296,10 +299,15 @@ Order: UFS first (testing), then the rest below. Reasoning is in the 2026-12-21 
 ## Bugs
 - **iOS: Geometry Dash is black, Minecraft's title screen does not show, both flicker** (since relish-gpu 384). Cause found 2026-12-26: vertex
   shaders whose position is not their first output lost it when the GPU sorts triangles into tiles. Fixed in relish-gpu 390; both games work (2026-12-26).
-- **metal2vulkan, what is left** (2026-12-26, on the phone with 394: 2 pipelines of backboardd's; the camera service 4 of 920 compute and a couple of drawing):
-  three camera kernels that run on raw sensor data (windowed SIMD shuffles x2, constants in an argument buffer), colorCubeFragment2D (a pointer phi
-  round a loop); pipelines without a fragment function; colour format 43 (backboardd's); pipeline reflection; custom effects' linked functions; signed
-  and converted vertex formats (Minecraft's UShort2 as floats); indirect draws and dispatches.
+- **relish-gpu 406 to 421, to be tested after 405** (built 2026-12-28; `relish-gpu/TONIGHT.md` lines 7 and 8): argument buffers and other missing Metal functions, less CPU time a draw. Measure 401 against 421 with `hitch.sh` and `app-slow.sh`.
+- **Tessellation** (relish-gpu 416) is built, and nothing on the phone is known to use it: look at a SceneKit or game scene with it for holes, inside-out surfaces and wrong shapes. Open gaps: tile shaders (hardly used), a cube read texel by texel in
+  a fragment function, bicubic samplers (the camera's).
+- **Glass tint**: the shaders are cleared (GLASS.md, last section). Next on the phone: what they are given, against `glass-log.sh`.
+- **metal2vulkan is out, to be tested** (relish-gpu 402 to 405, built 2026-12-28, none of them on a phone; `relish-gpu/TONIGHT.md` has the order). Look at: the camera (its third odd kernel uses an argument buffer nobody can fill; its dispatches
+  fail, before 404 as well; two others shuffle within SIMD groups, and how the Adreno numbers the lanes is a guess), shadows in games (403), custom effects, a day's log for "pipeline refused". 405 last.
+  Fetch `/var/local/relish-shader-cache/air-recipes/bc` once: 1,051 of the recorded kernels cannot be compiled offline without it.
+- **GPU clock** (relish103, 2026-12-28, not tested): `sysctl kern.sweet_gpufreq_frame_us=5500` against 0, no reboot between: `app-slow.sh IP minecraftpe` and `hitch.sh IP 60` with each, and the battery's draw. If it gains, make it the default.
+- Old scripts to throw out (they build or swap Turnip bundles): `scripts/ios/` swap-metal-bundle, turnip-bocache-bundle, rotation-bocache-bundle, rotfix-bundle, build-turnip-ios.
 - **iOS: a little stutter in the interface itself** (not video; reported 2026-12-24, relish57). Cause not known. 60 against
   90 Hz, 25 s of use each (panel-60.txt, panel-90.txt): gaps over 50 ms 54 and 44, 34-50 ms 30 and 34, frames 962 and 1550: the long
   stalls do not depend on the refresh rate, so 60 Hz is not the fix (idle pauses are in these counts too). In order:
@@ -393,13 +401,20 @@ Order: UFS first (testing), then the rest below. Reasoning is in the 2026-12-21 
 
 ## Features
 - Clamshell: DP hot-plug, auto dock/undock (sweetfb_dp=1 + dpaux for now); dock plugged in before boot; FAT/exFAT USB drives
-- EDID modes: 1080p120, 1440p120, 3840x1080@120 (CVT-RB2), 5120x1440@60. Dock is HBR3 x2 (~13 Gb/s); over 2560 wide needs
-  the dual mixer LM2+LM3 → MERGE_3D_1 → INTF0; pixel clock, MDP vote, TU/MSA and timing from the selected mode
-- Real trackpad gestures: present touch as an Apple multitouch device (Snapintosh SnapI2CHID approach)
+- Written 2026-12-28 (relish105, `dpaux.c`), to test: fast modes up to 1440p120, and 3840x1080 at 60 to 120 Hz (two mixers). 120 Hz fills 99.7 % of HBR3 x2: if the picture breaks up or stays black there,
+  compression is next. The dock (Parade PCON) decodes DSC 1.2 (DPCD 0x060 = 01 21) and has two lanes whatever the pins (DPCD 0x002 = 2, also with pin assignment C). 5120x1440: not wanted, the dock cannot
+- Trackpad gestures: written 2026-12-28 as ready-made HID events (relish103, `SweetPad.h`), not tested on a phone. If WindowServer does not take the zoom or swipe events from our service: present touch as an Apple multitouch device (Snapintosh SnapI2CHID approach)
 - Rotation of the internal display: sensor-DSP accelerometer (from iOS), sweet-rotated daemon (debounce/hysteresis),
   SweetFramebuffer 0/90/180/270 + Rotation menu, SweetHID rotates touch, off while docked
-- Charging: dock gives only 500 mA; negotiate more over PD
-- Audio: speakers, earpiece, mics, headset through the ADSP (reuse iOS). HDMI/DP audio low priority (phone speaker works)
+- Faster Wi-Fi: 802.11n and ac written 2026-12-28, not tested on a phone. Left out: beamforming, 160 MHz, 40 MHz at 2.4 GHz, A-MSDUs over 3895 bytes, voice and video classes (everything goes as best effort).
+- **GPS**: works on the 7 Pro since 2026-11-19. 7T Pro 5G: written 2026-12-28 (relish105, `wland/gps5g.c`), to test: `ssh guac /var/local/bin/wland gps5g look`, then `gps5g 120` outdoors, then Maps. The same way can bring the
+  IMEI and mobile data there.
+- **Wireless CarPlay** (iOS): a CarPlay screen for the desk is there; pairing with it does nothing so far. First `scripts/ios/carplay-log.sh`. Needs iAP2 over our Bluetooth, the join of the screen's 5 GHz network when it hands
+  over its credentials, CarPlay's session with our video encoder, sound and microphone. Seen in an old log: accessoryd asks Apple for a device identity certificate and gets none; whether CarPlay insists on one is not
+  known. If it does, CarPlay stays out (no made-up identity).
+- Charging through the dock: relish101 (2026-12-28), to test on the phone: brick into the dock while docked, with the dock's plug both ways round; brick first, then dock; brick out while docked (the picture may go for a
+  moment); does the monitor stay on during the change; the current in `sysctl kern.sweet_pd`. Later: 9 V, if 15 W is not enough. iOS has no PD yet.
+- Audio and Bluetooth on macOS: written 2026-12-28 (`scripts/macos/macos27-helpers-install.sh`), to test. The old copies in relish-userland/macos/{wland,bt,adsp,audio} can go once it works (dpaux and usbhost still use wland/pmem.c). Headset jack: none. HDMI/DP audio low priority (phone speaker works)
 - Cellular data on macOS (no calls/SMS): boot modem + rmtfs (reuse wland QMI), QMI data call, kernel network interface
   (kext), keep-alive daemon; later a menu-bar icon. LTE first, McLaren 5G later
 - Pop-up camera as a macOS webcam (reuse sweet_camhw, kext)
@@ -407,15 +422,12 @@ Order: UFS first (testing), then the rest below. Reasoning is in the 2026-12-21 
 - Device identity: the phone's own serial (androidboot.serialno; fallback socinfo) into the device tree; model name from the
   device profile; stable UUID from the serial; keep the internal model ID Apple-compatible ("iPhone 14 Pro" from D73 is
   cosmetic, leave it)
-- IPA installer (iOS): unencrypted IPAs only; refuse App Store-encrypted ones. relish-install: ldid ad-hoc sign keeping the
-  app's entitlements, then installd (sweetcsoff / AMFI op 96). Later an "Open in → Install" app, then ideviceinstaller
-  - Two switches per app at install, changeable later (sign again): **More memory** and **JIT**. No StikDebug, no computer. From reading the kernel (2026-12-28), not tried:
-    - More memory: sign with `com.apple.developer.kernel.increased-memory-limit` and `extended-virtual-addressing`. The first does nothing until the kernel has a value for it:
-      `kern.entitled_max_task_pmem` is 0 unless `/defaults` in the device tree (or the boot argument) sets it. Choose it per phone (8 and 12 GB), below what the GPU, WindowServer
-      and SpringBoard need.
-    - JIT: MAP_JIT with read+write+execute looks open to every app already (our AMFI has no map_anon check). Refused: write+execute without MAP_JIT, and execute without
-      write on a MAP_JIT mapping. The switch marks the app (`get-task-allow`, `dynamic-codesigning`) and the kernel sets CS_DEBUGGED for it, which is what emulators look for, and lets its map
-      use the older ways. Only for marked apps. Test with one program for each way (MAP_JIT, write then execute, two mappings of one page), then a real emulator.
+- IPA installer (iOS): built 2026-12-28 (`relish-userland/ios/settings`: apps.m, relish-ipa.m, machosign.c), **not tested on a phone**. To test: `app-install.sh PHONE_IP`; an open-source IPA from Files and
+  by sharing; update over it; both switches (relish100); an emulator with JIT; remove; does it show on the Home Screen without a respring; extensions and widgets of installed apps.
+  - Apps are in /Applications (installd wants an APFS /private/var), so iOS takes them for system apps: remove them in Relish, not by holding the icon.
+  - Later: icons in the lists, removing an app's data too, ideviceinstaller, IPAs from the update server.
+  - More memory: no limit per app exists here (`kern.max_task_pmem` is not in the device tree). Do not set `kern.entitled_max_task_pmem`: it would bring one in. The switch is for apps that look for the entitlements.
+  - JIT: write+execute without MAP_JIT, and MAP_JIT without all three rights, stay refused as on an iPhone with a debugger. Look at them only if an emulator needs them.
   - OpenGL apps: iOS's own OpenGL ES (GL on Metal, AppleMetalGLRenderer) on our Metal driver, instead of ANGLE per app (scripts/ios/angle-app.sh):
     works 2026-12-26 (relish-gpu 382 with kernel relish73): all 19 test pictures right, Balatro and Geometry Dash World without ANGLE, Cut the Rope
     has its levels. Left: the kernel scaler's turned copy takes 1.7 ms a frame, 1.1 of it the cache flush, row by row. Test: `scripts/ios/gl-test.sh PHONE_IP` compares 19 drawings with an Apple
@@ -428,14 +440,17 @@ Order: UFS first (testing), then the rest below. Reasoning is in the 2026-12-21 
 - Sileo and tweaks (iOS; idea 2026-12-28, not tried). Liter8 (github.com/Xplo8E/Liter8, MIT, iPhone 11) has Sileo and ElleKit's hooks working on 27.2.1: study it. Rootless packages only
   (`/var/jb`, iphoneos-arm64), and only tweaks with arm64 code (arm64e-only ones cannot load).
   - Have: the Procursus rootless bootstrap in `/var/jb` (SSH comes from it), and dyld accepts DYLD_INSERT_LIBRARIES (used for single services).
-  - Need: Sileo and ElleKit installed; a loader that adds ElleKit to every app and SpringBoard as they start; the kernel allowing changes to loaded code (C function hooks) in processes that get
-    tweaks: the same work as the JIT switch above, do both together.
+  - Written 2026-12-28 (`settings/relish-tweaks.m`, `tweaks.c`): install, switch, SpringBoard, safe mode. To test: does Sileo open and get root (setuid `giveMeRoot`), does a small tweak load. Left: tweaks in apps, a switch per app.
+  - Was needed: Sileo and ElleKit installed; a loader that adds ElleKit to every app and SpringBoard as they start; the kernel allowing changes to loaded code (C function hooks) in processes that get
+    tweaks: `kern.sweet_tweaks=1` in relish100 does that for processes started afterwards (not tried).
+  - Not installed by default: the Relish app has an "Install Sileo" button (laid out, says "Not ready yet").
   - Safe mode from the first version: after a few SpringBoard crashes in a row the loader starts it without tweaks. In the Relish app: one switch for all tweaks and one per app.
   - Order: JIT switch, ElleKit in one app, SpringBoard, Sileo. Many Home Screen tweaks for older iOS versions will not work on 27.
 - Local SEP features in software (keychain/Local Items, data-protection keys, LocalAuthentication): extend SweetKeyStore
 
-### Update server and the Relish app's updates (design 2026-12-28, nothing built)
-A server that each user runs on their own Mac or Linux computer (`relish-server`, around build.sh and the install scripts). Nobody hosts Apple's files: it takes the IPSW from Apple itself.
+### Update server and the Relish app's updates (written 2026-12-28, not tested on a phone)
+`server/relish-server` and `settings/relish-update.c`, `updates.m`: boot images, driver, helpers, IPAs. Tests: `python3 server/tests/server-test.py`, `python3 ../relish-userland/ios/settings/tests/update-test.py server/relish-server`.
+Left: changing the iOS version (below); building on Linux; the app itself through the server; "might work" for a new iOS version by trying the patches on it. The design:
 - **Only the phone starts anything.** The server waits; it builds, downloads and checks only when a paired phone asks.
 - Pairing once by QR code; the phone then trusts only that server's signature, and the server only that phone. Requests are a fixed list with fixed options, never a command to run.
 - A request gives a job number; the phone asks for its progress, so it can be locked meanwhile. No server: the app says it cannot reach it.
