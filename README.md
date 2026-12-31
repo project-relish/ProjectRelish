@@ -40,7 +40,8 @@ the inputs Relish never ships (Apple's KDK, your phone's stock boot image and fi
 
 ### Linux (experimental)
 
-The same scripts as on a Mac, on x86_64 and arm64, without Xcode. **No kernel built on Linux has been booted on a phone yet:** please say how it goes.
+The same scripts as on a Mac, on x86_64 and arm64, without Xcode. A kernel, boot image and iOS root made on Fedora have started on a OnePlus 7 Pro
+([issue 2](https://github.com/project-relish/ProjectRelish/issues/2)); please say how it goes for you. `guacamole` is the OnePlus 7 Pro; for the 7T Pro 5G write `hotdogg`. The kernel's branch is `main`.
 
 ```
 sudo apt install build-essential curl git python3 perl bzip2 xz-utils gcc-aarch64-linux-gnu      # Debian, Ubuntu
@@ -53,8 +54,8 @@ git clone -b testing https://github.com/project-relish/relish-device-hotdogg.git
 git clone -b testing https://github.com/project-relish/relish-device-guacamole.git
 cd ProjectRelish
 bash scripts/linux/setup.sh                                            # once, about 2 GB
-./build.sh -device hotdogg -os iOS,macOS -kernelonly                   # both kernels: needs nothing else
-./build.sh -device hotdogg -os iOS,macOS,Android -bootonly             # a boot image: needs your own files in local.conf
+./build.sh -device guacamole -os iOS,macOS -kernelonly                 # both kernels: needs nothing else
+./build.sh -device guacamole -os iOS,Android -bootonly                 # a boot image: needs your own files in local.conf
 ```
 
 Relish's own programs (Wi-Fi, sound, Bluetooth ...) build there too, with `bash scripts/linux/userland.sh`.

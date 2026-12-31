@@ -64,32 +64,33 @@ if [ -n "${ROOTFILE_MAP:-}" ]; then	# as large as the file on the phone
 	echo "root file: $((size >> 20)) MiB"
 	[ $LINUX = 1 ] || size=$((size / 512))b
 fi
-# The phone's own firmware: without it the root has no Wi-Fi, and nobody can hand it out. Asked before anything long starts (NO_WIFI=1: go on without asking).
+# The phone's own firmware: without it the root has no Wi-Fi (modem/, rmtfs/) and no graphics driver (gpu/), and nobody can hand it out. Asked before anything long starts (NO_WIFI=1: go on without asking).
 fw_missing=()
-for f in modem/modem.mdt modem/modem.b00 modem/wlanmdsp.mbn rmtfs/modemst1.img rmtfs/modemst2.img rmtfs/fsg.img; do
+for f in modem/modem.mdt modem/modem.b00 modem/wlanmdsp.mbn rmtfs/modemst1.img rmtfs/modemst2.img rmtfs/fsg.img gpu/a630_sqe.fw gpu/a640_gmu.bin gpu/a640_zap.mdt; do
 	[ -s "${EXTRAS_FW:-$PWD/extras/fw}/$f" ] || fw_missing+=("$f")
 done
 if [ ${#fw_missing[@]} -gt 0 ]; then
 	cat >&2 <<TXT
 
-*** NO WI-FI: this phone's firmware is missing in ${EXTRAS_FW:-$PWD/extras/fw}
+*** NO WI-FI OR NO GRAPHICS: this phone's firmware is missing in ${EXTRAS_FW:-$PWD/extras/fw}
     missing: ${fw_missing[*]}
+    Without modem/ and rmtfs/: no Wi-Fi. Without gpu/: everything is drawn by the CPU, slowly and with faults.
     It is Qualcomm's and OnePlus's, so it is in no download: it is copied from your own phone.
-    Start Android on the phone (rooted, USB debugging on), connect it by USB, and in another terminal:
+    Start Android on the phone (rooted, or LineageOS and the like with Rooted debugging; USB debugging on), connect it by USB, and in another terminal:
         ${EXTRAS_FW:+EXTRAS_FW='$EXTRAS_FW' }${IOS27_RESEARCH:+IOS27_RESEARCH='$PWD' }bash '$TOOLS/mkwlanfw.sh'
     Use only the files of the phone this root is for. More: docs/hfs-roots.md
 TXT
-	if [ -n "${NO_WIFI:-}" ]; then echo "    NO_WIFI is set: going on without Wi-Fi" >&2
-	elif ! { exec 3</dev/tty; } 2>/dev/null; then echo "    Nobody to ask here: stopped. NO_WIFI=1 goes on without Wi-Fi." >&2; exit 1
+	if [ -n "${NO_WIFI:-}" ]; then echo "    NO_WIFI is set: going on without it" >&2
+	elif ! { exec 3</dev/tty; } 2>/dev/null; then echo "    Nobody to ask here: stopped. NO_WIFI=1 goes on without it." >&2; exit 1
 	else
 		while :; do
-			printf '\n[r] look again   [c] continue without Wi-Fi   [q] quit: ' >&2
+			printf '\n[r] look again   [c] continue without it   [q] quit: ' >&2
 			IFS= read -r a <&3 || a=q
 			case "$a" in
 			r | R)	left=(); for f in "${fw_missing[@]}"; do [ -s "${EXTRAS_FW:-$PWD/extras/fw}/$f" ] || left+=("$f"); done
-				[ ${#left[@]} -gt 0 ] || { echo "found: going on with Wi-Fi" >&2; break; }
+				[ ${#left[@]} -gt 0 ] || { echo "found: going on" >&2; break; }
 				echo "still missing: ${left[*]}" >&2 ;;
-			c | C)	echo "going on WITHOUT Wi-Fi" >&2; break ;;
+			c | C)	echo "going on WITHOUT this firmware" >&2; break ;;
 			q | Q)	echo "stopped, nothing built" >&2; exit 1 ;;
 			esac
 		done

@@ -1,7 +1,8 @@
 # Changelog
 
 ## 2026-12-31 (testing): Mac and Linux from the same scripts; the branch linux-test is gone
-- What was in `linux-test` (kernels, boot images and helpers built on Linux) is in `testing` and in the kernel's `main` now. `build.sh` sees by itself where it runs; on a Mac nothing changes. No kernel built on Linux has been started on a phone yet.
+- What was in `linux-test` (kernels, boot images and helpers built on Linux) is in `testing` and in the kernel's `main` now. `build.sh` sees by itself where it runs; on a Mac nothing changes. **iOS has started on a 7 Pro from a kernel, boot image and root made on Fedora 44** (TheKingKerellos, issue 2; root in a file on userdata, without firmware and driver).
+- `mkwlanfw.sh` works without Magisk where adb itself can be root (LineageOS, crDroid; not tried on a phone yet); the root script also asks when the graphics firmware is missing.
 - Both kernels build there again with relish130's source, and `check-cpu-insns.sh` found a real fault: the kernel's small firehose library, made only on Linux, had a `stlur`, which this chip does not know, in the macOS kernel. It is
   built without such instructions now (`kernel-sdk.sh`), and made anew where an older build is lying around.
 

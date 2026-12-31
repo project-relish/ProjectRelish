@@ -1,7 +1,8 @@
 #!/bin/bash
 # Copy a phone's own firmware (Wi-Fi, sound, Bluetooth, graphics) out of its Android, for the iOS root: mkios27root-mac.sh takes it from extras/fw. Only
 # reads from the phone. The files are Qualcomm's and OnePlus's, and rmtfs/ holds the phone's IMEI and calibration: for this phone only, never shared, never
-# in a repository (research/ is git-ignored). Mac or Linux, the phone in Android with USB debugging on and root (Magisk: allow "Shell"), on USB:
+# in a repository (research/ is git-ignored). Mac or Linux, the phone in Android with USB debugging on and root, on USB: Magisk (allow "Shell"), or in LineageOS, crDroid and
+# the like Developer options > Rooted debugging:
 #   bash scripts/ios/mkwlanfw.sh            into research/ios27.2/extras/fw (IOS27_RESEARCH=DIR: DIR/extras/fw; EXTRAS_FW=DIR: DIR)
 # Needs adb and python3. SLOT=a or b: another slot's modem than the one Android runs from.
 set -euo pipefail
@@ -11,8 +12,13 @@ command -v adb >/dev/null || { echo "install adb first (Android platform tools)"
 adb get-state >/dev/null 2>&1 || { echo "no phone on adb: start Android, switch USB debugging on, allow this computer" >&2; exit 1; }
 [ ! -e "$F/modem/modem.mdt" ] || { echo "$F has firmware already: move it away first" >&2; exit 1; }
 W=$(mktemp -d "${TMPDIR:-/tmp}/phonefw.XXXXXX"); trap 'rm -rf "$W"' EXIT; umask 077
-root() { adb exec-out "su -c '$1'" </dev/null; }
-[ "$(root 'id -u' | tr -d '\r\n')" = 0 ] || { echo "no root on the phone: these partitions cannot be read without it (Magisk; allow \"Shell\" on the phone's screen)" >&2; exit 1; }
+how=su
+root() { if [ $how = adb ]; then adb exec-out "$1" </dev/null; else adb exec-out "su -c '$1'" </dev/null; fi; }
+uid0() { [ "$(root 'id -u' 2>/dev/null | tr -d '\r\n')" = 0 ]; }
+if ! uid0; then	# no su: adb itself as root, which LineageOS and its relatives can do
+	adb root >/dev/null 2>&1 || true; sleep 2; adb wait-for-device; how=adb
+	uid0 || { echo "no root on the phone: these partitions cannot be read without it. LineageOS, crDroid ...: Developer options > Rooted debugging. Others: Magisk, and allow \"Shell\" on the phone's screen." >&2; exit 1; }
+fi
 slot=${SLOT:-$(adb shell getprop ro.boot.slot_suffix </dev/null | tr -d '\r\n_')}
 echo "== $(adb shell getprop ro.product.model </dev/null | tr -d '\r'), slot ${slot:-?}"
 rd() {	# partition, file: whole, its size compared

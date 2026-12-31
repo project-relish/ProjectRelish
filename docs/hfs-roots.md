@@ -6,7 +6,7 @@ iOS's root can be in three places (`./build.sh -iosroot KIND`; default: the mani
 |---|---|---|---|
 | `partition` | HFS+ on a partition of its own (`ufsroot=`, default `ios27`) | Mac or Linux | the 7 Pro and the 7T Pro without 5G |
 | `file` | APFS in `/data/apple/apple.img` on userdata | Mac | the 7T Pro 5G; the kernel gets Apple's APFS prelinked |
-| `hfsfile` | HFS+ in the same file | Mac or Linux | no partition to make, no APFS; **not started on a phone yet** (the kernel's file layer was first written for it) |
+| `hfsfile` | HFS+ in the same file | Mac or Linux | no partition to make, no APFS; started on a 7 Pro, made on Fedora (2026-12-30, issue 2) |
 
 iOS's own app installer wants APFS, so with HFS+ apps are in `/Applications`, where the Relish app puts them anyway.
 
@@ -17,7 +17,7 @@ linux-apfs-rw, or apfs-fuse. About 70 GB free. Nothing is mounted for writing: `
 
 1. `bash scripts/ios/ios27-source-tars.sh`: downloads iOS 27.2 from Apple and unpacks it into tars.
 2. `bash scripts/ios/ios27-overlays.sh`: the programs and shared caches without pointer authentication.
-3. Your phone's own firmware (Wi-Fi, sound, Bluetooth, graphics): Android on the phone, rooted, USB debugging on, connected by USB: `bash scripts/ios/mkwlanfw.sh` (needs adb). It is Qualcomm's
+3. Your phone's own firmware (Wi-Fi, sound, Bluetooth, graphics): Android on the phone, rooted (or LineageOS, crDroid and the like with Developer options > Rooted debugging), USB debugging on, connected by USB: `bash scripts/ios/mkwlanfw.sh` (needs adb). It is Qualcomm's
    and OnePlus's and holds the phone's IMEI, so everybody copies their own; never share it. Without it step 4 stops and asks: look again, continue without Wi-Fi, or quit.
 4. The root. The graphics driver, the helper programs, the Relish app and sbkeep (the smooth Home Screen) need Apple's SDK to build, so on Linux the script downloads ours, ready made, from this project's releases and checks them
    (`scripts/fetch-prebuilt.sh`; `scripts/prebuilt.conf` says which). `USERLAND_OUT=` (relish-userland's `ios/out`) and `METAL_BUNDLE=` (relish-gpu's `NativeAdrenoMetal.bundle`) name your own from a Mac instead.
@@ -30,4 +30,4 @@ linux-apfs-rw, or apfs-fuse. About 70 GB free. Nothing is mounted for writing: `
 Whenever `apple.img` is made anew or grown its map changes: build both images again.
 
 Checked: `scripts/ios/tests/mkhfs-test.py` (Apple's fsck_hfs, and every file read back) and `scripts/linux/tests/linux-root-test.sh` (the whole root script on Linux with stand-in files, both kinds,
-flashed into a pretend phone). Not tried: a whole IPSW on Linux, and a root from Linux on a phone.
+flashed into a pretend phone). A root made on Linux has started on a 7 Pro (2026-12-30, issue 2), without firmware and driver, so without Wi-Fi and slowly drawn.
