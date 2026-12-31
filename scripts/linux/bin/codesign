@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+"""codesign for Linux: ad hoc signatures only, by relish-userland's machosign.c (the one the phone's app installer uses):
+     codesign [-f] -s - [--entitlements FILE] [-i IDENTIFIER] PROGRAM...      a bundle folder: the program its Info.plist names"""
+import os, plistlib, subprocess, sys, tempfile
+from pathlib import Path
+
+a, ents, ident, files = sys.argv[1:], None, None, []
+while a:
+    x = a.pop(0)
+    if x == '-s':
+        if a.pop(0) != '-':
+            sys.exit('codesign (Linux): only ad hoc signatures (-s -)')
+    elif x == '--entitlements':
+        ents = a.pop(0)
+    elif x == '-i':
+        ident = a.pop(0)
+    elif x in ('-f', '--force'):
+        pass
+    elif x.startswith('-'):
+        sys.exit(f'codesign (Linux): {x}: not supported')
+    else:
+        files.append(Path(x))
+tool = Path(os.environ['RELISH_LINUX_TOOLS']) / 'machosign'
+for f in files:
+    name, extra = ident or f.name, []
+    if f.is_dir():
+        info = next((p for p in (f / 'Info.plist', f / 'Contents/Info.plist') if p.is_file()), None)
+        d = plistlib.loads(info.read_bytes()) if info else {}
+        exe = d.get('CFBundleExecutable')
+        if not exe:
+            sys.exit(f'codesign (Linux): {f}: no program named in Info.plist')
+        name, extra = ident or d.get('CFBundleIdentifier', f.name), [str(info)]
+        f = info.parent / ('MacOS' if info.parent.name == 'Contents' else '') / exe
+        if any(p.is_file() and p not in (f, info) and '_CodeSignature' not in p.parts for p in f.parent.rglob('*')):
+            print(f'codesign (Linux): {f}: signed; the other files of the bundle are not sealed', file=sys.stderr)
+    fd, tmp = tempfile.mkstemp(dir=f.parent)
+    os.close(fd)
+    try:
+        subprocess.run([str(tool), str(f), tmp, name, ents or '-', *extra], check=True)
+        os.chmod(tmp, f.stat().st_mode & 0o7777)
+        os.replace(tmp, f)
+    except subprocess.CalledProcessError as e:
+        os.unlink(tmp)
+        sys.exit(e.returncode)

@@ -8,6 +8,7 @@
 #                  auto = ask the phone (not yet)
 #   -bootonly      kernel(s) + payload(s) + boot image, no OS roots
 #   -rootonly      OS roots only (not yet)
+#   -kernelonly    just compile the kernel(s): on Linux this needs no local.conf and no files of your own
 #   -nokernel      reuse the last kernel built (or KERNEL=/path/kernel.development.sweet): boot-args/ADT/shim changes
 #   -console       verbose boot with the kernel console on screen (-v keepsyms=1 sweetquiet=0)
 #   -ram NNg       RAM size passed to the device tree (default: the tree's own default)
@@ -17,6 +18,7 @@
 #                  (HFS+ in that file: no part of Apple's APFS is needed); default: the manifest's IOS_ROOT
 #   -name vN       image version name (default: date-time)
 #
+# On a Mac with Xcode, or on Linux (x86_64, arm64) after running `bash scripts/linux/setup.sh` once.
 # Your own inputs (Apple KDK, stock boot image, phone firmware...) are set in local.conf (see local.conf.example);
 # local.DEVICE.conf, when there is one, is read after it: what differs for that phone (its boot image, firmware, output).
 # The repos are cloned next to each other: ../relish-xnu-sm8150, ../relish-shim, ../relish-device-<device>, ...
@@ -32,9 +34,9 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; top="$(dirname "$here")"
 die() { echo "build.sh: $*" >&2; exit 1; }
 step() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
-usage() { sed -n '4,18p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+usage() { sed -n '4,19p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
 
-DEV= OSN= RAM= VNAME= IOSROOT= BOOTONLY=0 ROOTONLY=0 NOKERNEL=0 CONSOLE=0 GPUUM=0
+DEV= OSN= RAM= VNAME= IOSROOT= BOOTONLY=0 ROOTONLY=0 NOKERNEL=0 KERNELONLY=0 CONSOLE=0 GPUUM=0
 while [ $# -gt 0 ]; do
 	case "$1" in
 	-device) DEV=${2:?}; shift 2 ;;
@@ -45,6 +47,7 @@ while [ $# -gt 0 ]; do
 	-bootonly) BOOTONLY=1; shift ;;
 	-rootonly) ROOTONLY=1; shift ;;
 	-nokernel) NOKERNEL=1; shift ;;
+	-kernelonly) KERNELONLY=1; shift ;;
 	-console) CONSOLE=1; shift ;;
 	-gpuum) GPUUM=1; shift ;;
 	*) usage ;;
@@ -54,14 +57,17 @@ done
 M=$here/manifests/$DEV.conf
 [ -f "$M" ] || die "no manifest for $DEV (have: $(ls "$here/manifests" | sed 's/\.conf//' | tr '\n' ' '))"
 . "$M"
-[ -f "$here/local.conf" ] || die "no local.conf: copy local.conf.example to local.conf and set the paths to your files"
-. "$here/local.conf"
+if [ -f "$here/local.conf" ]; then . "$here/local.conf"
+elif [ "$KERNELONLY" = 0 ] || [ "$(uname -s)" != Linux ]; then die "no local.conf: copy local.conf.example to local.conf and set the paths to your files"; fi
 [ ! -f "$here/local.$DEV.conf" ] || . "$here/local.$DEV.conf"
 VNAME=${VNAME:-$(date +%Y%m%d-%H%M)}   # not NAME: the manifest sets NAME (the phone's name)
 BUILD=${RELISH_BUILD:-$top/build}; OUT=${RELISH_OUT:-$top/out}
 XNU=$top/$KERNEL_REPO; SHIMR=$top/relish-shim; DEVR=$top/$DEVICE_REPO
 for r in "$XNU" "$SHIMR" "$DEVR"; do [ -d "$r" ] || die "missing repo $r (clone it next to ProjectRelish)"; done
 mkdir -p "$BUILD" "$OUT"
+XNU_MAKE_ARGS=() LINUX=0
+[ "$(uname -s)" != Linux ] || LINUX=1
+[ "$LINUX" = 0 ] || . "$here/scripts/linux/env.sh"      # our xcrun, clang ... instead of Xcode's (scripts/linux/setup.sh)
 
 [ "$OSN" != auto ] || die "-os auto: not wired yet; name the OSes (-os macOS,iOS,Android)"
 WANT_IOS=0 WANT_MACOS=0 WANT_ANDROID=0
@@ -76,7 +82,7 @@ for o in $(echo "$OSN" | tr ',' ' '); do
 done
 [ $((WANT_IOS + WANT_MACOS)) -gt 0 ] || die "-os needs macOS and/or iOS (Android alone is the phone's own boot)"
 [ "$ROOTONLY" = 0 ] || die "-rootonly: not wired yet (use the old mkmacos27root-mac.sh / mkios27root-mac.sh)"
-[ "$BOOTONLY" = 1 ] || die "building roots is not wired yet: add -bootonly"
+[ "$BOOTONLY" = 1 ] || [ "$KERNELONLY" = 1 ] || die "building roots is not wired yet: add -bootonly"
 need() { for v in "$@"; do [ -n "${!v:-}" ] && [ -e "${!v}" ] || die "local.conf: $v is not set or does not exist (${!v:-})"; done; }
 
 # ---------------------------------------------------------------- macOS kernel
@@ -89,20 +95,26 @@ macos_kernel() {
 		[ -f "$KS" ] || KS=$K
 		step "macOS kernel: reusing $K"
 	else
-		need KERNEL_SDK_BOOTSTRAP MACOS_FIREHOSE
+		[ "$LINUX" = 1 ] || need KERNEL_SDK_BOOTSTRAP MACOS_FIREHOSE
 		step "macOS kernel ($KERNEL_REPO, build log $BUILD/xnu-macos27-build.log)"
 		local ksdk=$BUILD/sdk-macos27
 		# the bootstrap kernel SDK's headers and cc_kext, with the macOS 27.2 firehose archive instead of the iOS one
-		[ -f "$ksdk/usr/local/lib/kernel/libcc_kext.a" ] || ditto "$KERNEL_SDK_BOOTSTRAP" "$ksdk"
-		mkdir -p "$ksdk/usr/local/lib/kernel"
-		cp "$MACOS_FIREHOSE" "$ksdk/usr/local/lib/kernel/libfirehose_kernel.a"
+		if [ "$LINUX" = 1 ]; then
+			ksdk=$BUILD/linux-sdk-macos27
+		else
+			[ -f "$ksdk/usr/local/lib/kernel/libcc_kext.a" ] || ditto "$KERNEL_SDK_BOOTSTRAP" "$ksdk"
+			mkdir -p "$ksdk/usr/local/lib/kernel"
+			cp "$MACOS_FIREHOSE" "$ksdk/usr/local/lib/kernel/libfirehose_kernel.a"
+		fi
 		export XNU_AVAILABILITY_PL="${XNU_AVAILABILITY_PL:-$here/scripts/macos/macos27-availability-versions.py}"
-		(cd "$XNU" && make -j4 MAKEJOBS=-j4 \
-			SDKROOT="$(xcrun --sdk macosx --show-sdk-path)" KERNEL_SDKROOT="$ksdk" \
-			OBJROOT="$obj" SYMROOT="$obj" \
-			KERNEL_CONFIGS=DEVELOPMENT ARCH_CONFIGS=ARM64 MACHINE_CONFIGS=SWEET \
-			BUILD_WERROR=0 BUILD_LTO=0 BUILD_DSYM=0 DO_CTFMERGE=0 MEMORY_SIZE=34359738368 \
-			SYSCTL_HW_PHYSICALCPU=8 SYSCTL_HW_LOGICALCPU=8 RC_DARWIN_KERNEL_VERSION=25.5.0) \
+		local mk=(make -j4 MAKEJOBS=-j4 ${XNU_MAKE_ARGS[@]+"${XNU_MAKE_ARGS[@]}"}
+			SDKROOT="$(xcrun --sdk macosx --show-sdk-path)" KERNEL_SDKROOT="$ksdk"
+			OBJROOT="$obj" SYMROOT="$obj"
+			KERNEL_CONFIGS=DEVELOPMENT ARCH_CONFIGS=ARM64 MACHINE_CONFIGS=SWEET
+			BUILD_WERROR=0 BUILD_LTO=0 BUILD_DSYM=0 DO_CTFMERGE=0 MEMORY_SIZE=34359738368
+			SYSCTL_HW_PHYSICALCPU=8 SYSCTL_HW_LOGICALCPU=8 RC_DARWIN_KERNEL_VERSION=25.5.0)
+		[ "$LINUX" = 0 ] || linux_kernel_sdk macos "$ksdk" "$obj" "${mk[@]}"
+		(cd "$XNU" && "${mk[@]}") \
 			2>&1 | tee "$BUILD/xnu-macos27-build.log"
 		K=$obj/DEVELOPMENT_ARM64_SWEET/kernel.development.sweet
 		KS=$obj/DEVELOPMENT_ARM64_SWEET/mach.development.sweet
@@ -188,13 +200,16 @@ ios_kernel() {
 		[ -f "$IK" ] || die "-nokernel: no iOS kernel at $IK (build one first, or IOS_KERNEL=...)"
 		step "iOS kernel: reusing $IK"
 	else
-		need KERNEL_SDK_BOOTSTRAP
+		local isdk=$BUILD/linux-sdk-ios27
+		[ "$LINUX" = 1 ] || { need KERNEL_SDK_BOOTSTRAP; isdk=$KERNEL_SDK_BOOTSTRAP; }
 		step "iOS kernel ($KERNEL_REPO, build log $BUILD/xnu-ios27-build.log)"
-		(cd "$XNU" && make -j8 MAKEJOBS=-j8 \
-			SDKROOT="$(xcrun --sdk iphoneos --show-sdk-path)" KERNEL_SDKROOT="$KERNEL_SDK_BOOTSTRAP" \
-			OBJROOT="$obj" SYMROOT="$obj" KERNEL_CONFIGS=DEVELOPMENT ARCH_CONFIGS=ARM64 MACHINE_CONFIGS=SWEET \
-			BUILD_WERROR=0 BUILD_LTO=0 BUILD_DSYM=0 DO_CTFMERGE=0 MEMORY_SIZE=34359738368 \
-			SYSCTL_HW_PHYSICALCPU=8 SYSCTL_HW_LOGICALCPU=8 RC_DARWIN_KERNEL_VERSION=25.5.0) \
+		local mk=(make -j8 MAKEJOBS=-j8 ${XNU_MAKE_ARGS[@]+"${XNU_MAKE_ARGS[@]}"}
+			SDKROOT="$(xcrun --sdk iphoneos --show-sdk-path)" KERNEL_SDKROOT="$isdk"
+			OBJROOT="$obj" SYMROOT="$obj" KERNEL_CONFIGS=DEVELOPMENT ARCH_CONFIGS=ARM64 MACHINE_CONFIGS=SWEET
+			BUILD_WERROR=0 BUILD_LTO=0 BUILD_DSYM=0 DO_CTFMERGE=0 MEMORY_SIZE=34359738368
+			SYSCTL_HW_PHYSICALCPU=8 SYSCTL_HW_LOGICALCPU=8 RC_DARWIN_KERNEL_VERSION=25.5.0)
+		[ "$LINUX" = 0 ] || linux_kernel_sdk ios "$isdk" "$obj" "${mk[@]}"
+		(cd "$XNU" && "${mk[@]}") \
 			2>&1 | tee "$BUILD/xnu-ios27-build.log"
 		IK=$obj/DEVELOPMENT_ARM64_SWEET/mach.development.sweet
 		[ -f "$IK" ] || die "no iOS kernel: see $BUILD/xnu-ios27-build.log"
@@ -310,6 +325,14 @@ pack() {
 	ls -l "$IMG"; shasum -a 256 "$IMG"
 }
 
+if [ "$KERNELONLY" = 1 ]; then
+	[ "$WANT_IOS" = 0 ] || ios_kernel
+	[ "$WANT_MACOS" = 0 ] || macos_kernel
+	step "kernels"
+	[ "$WANT_IOS" = 0 ] || ls -l "$IK"
+	[ "$WANT_MACOS" = 0 ] || ls -l "$K"
+	exit 0
+fi
 need STOCK_BOOT
 PAYLOADS=
 if [ "$WANT_MACOS" = 1 ]; then macos_kernel; macos_boot; fi

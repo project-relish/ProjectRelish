@@ -207,7 +207,10 @@ IP = the phone.
 
 ### Build and public repo
 - **build.sh**: roots and `-os auto` (ask the phone which roots exist, else the last record) are not wired yet; decide on `<device>.xml` manifests.
-- **Linux**: kernel and boot image build there (branch linux-test, not booted), HFS+ roots too. Driver and helpers need Apple's tools: `scripts/release-prebuilt.sh` packs them for a GitHub release and the Linux root script downloads them. Left: try driver 442 on iOS, then the first release, then a root from Linux with it; a server on Linux could use the same file; macOS's programs are not in it.
+- **Building on Linux (2026-12-28; the same scripts as on a Mac since 12-31):** `build.sh` makes kernels and boot images on Linux. To do: boot the first one (hotdogg-boot_b-ios-macos-android-linux1.img); look for zone or kalloc panics
+  first, since types count as "pointers and data" there and Apple's kexts were built with the real thing. Then the GPU driver and the userland tools (they need the iOS SDK's headers and
+  stubs, which Apple licenses for Macs only), then the roots (hdiutil and APFS images).
+- **Linux**: kernel and boot image build there (not booted), HFS+ roots too. The helpers build there too (`scripts/linux/userland.sh`, not tried on a phone); driver, Relish app and sbkeep need Apple's tools: `scripts/release-prebuilt.sh` packs them for a GitHub release and the Linux root script downloads them. Left: try driver 442 on iOS, then the first release, then a root from Linux with it; a server on Linux could use the same file; macOS's programs are not in it.
 - Merge relish-userland `ios/` + `macos/`: both folders still exist; macOS's helpers build from iOS's sources since relish105. Next: after step 19.
 - **Phone doctor script**: crash loops, CPU, kexts, display/DP, touch, Wi-Fi, keychain; pass/fail.
 - **README** with generated sections (working/not working from STATUS.md, recent changes from CHANGELOG.md) via `tools/update-readme.sh` in the pre-commit hook; optional badges.

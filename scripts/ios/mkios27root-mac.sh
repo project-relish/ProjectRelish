@@ -23,7 +23,7 @@
 #                       the volume gets exactly the file's size, and NAME-userdata.simg is what fastboot writes to userdata, only inside that file.
 #                       With HFS+ (the default) build the boot image with -iosroot hfsfile; with FS=apfs as before
 # On Linux: needs python3, sudo and bsdtar (Debian: libarchive-tools), about 30 GB free beside the output, and curl. The programs only a Mac can build are
-#   downloaded from our releases (scripts/fetch-prebuilt.sh), or USERLAND_OUT=DIR and METAL_BUNDLE=DIR name your own. No driver and nothing is mounted.
+#   downloaded from our releases (scripts/fetch-prebuilt.sh), or USERLAND_OUT=DIR (scripts/linux/userland.sh makes the helpers, not the Relish app) and METAL_BUNDLE=DIR name your own. No driver and nothing is mounted.
 #
 # Needs sudo (ownership). Writes nothing to the phone.
 set -euo pipefail

@@ -21,6 +21,7 @@ linux-apfs-rw, or apfs-fuse. About 70 GB free. Nothing is mounted for writing: `
    and OnePlus's and holds the phone's IMEI, so everybody copies their own; never share it. Without it step 4 stops and asks: look again, continue without Wi-Fi, or quit.
 4. The root. The graphics driver, the helper programs, the Relish app and sbkeep (the smooth Home Screen) need Apple's SDK to build, so on Linux the script downloads ours, ready made, from this project's releases and checks them
    (`scripts/fetch-prebuilt.sh`; `scripts/prebuilt.conf` says which). `USERLAND_OUT=` (relish-userland's `ios/out`) and `METAL_BUNDLE=` (relish-gpu's `NativeAdrenoMetal.bundle`) name your own from a Mac instead.
+   The helpers can be built on Linux as well: `bash scripts/linux/setup.sh` (once), `bash scripts/linux/userland.sh`, then `USERLAND_OUT=../relish-userland/ios/out`; that folder has no Relish app and no sbkeep, the release does.
    - partition: `bash scripts/ios/mkios27root-mac.sh 30g`, then `fastboot flash ios27 ios27-root.simg`
    - file: make `/data/apple/apple.img` and its map once on the phone (`scripts/ios/sweet-rootfile/README.md`), then
      `ROOTFILE_MAP=apple.img.map bash scripts/ios/mkios27root-mac.sh`, then `fastboot flash userdata ios27-root-userdata.simg`. That writes only inside the file; Android's data stays.

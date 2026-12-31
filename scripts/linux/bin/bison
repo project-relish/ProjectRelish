@@ -1,0 +1,2 @@
+#!/bin/sh
+M4=$RELISH_LINUX_TOOLS/env/bin/m4 exec "$RELISH_LINUX_TOOLS/env/bin/bison" "$@"

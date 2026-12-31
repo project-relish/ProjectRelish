@@ -1,0 +1,24 @@
+#!/bin/bash
+# clang as Xcode's: for an Apple target unless told otherwise, linking with Apple's ld64. Options only Apple's clang has are left out.
+# Kernel sources (-DKERNEL) get include/xnu-type-builtins.h, and no warnings: XNU asks for all there are, which is hundreds
+# of megabytes (RELISH_WARNINGS=1 shows them). Their destructors stay in __mod_term_func, as Apple's clang does for kernels.
+T=${RELISH_LINUX_TOOLS:?run build.sh, or set RELISH_LINUX_TOOLS}
+here=$(cd "$(dirname "$0")/.." && pwd)
+c=$T/env/bin/${0##*/}
+t=(--target=arm64-apple-macosx${RELISH_SDK_VERSION:-27.2}); a=(); k=(); w=(); prev=
+[ -z "${RELISH_USER_SDK:-}" ] || k+=(-mlinker-version=711)    # new enough to be told the SDK's version, which goes into the program
+for x in "$@"; do
+	case "$x" in
+	-mno-implicit-sme) continue ;;
+	-target | --target=*) t=() ;;
+	-m*os-version-min=* | -m*os*-version-min=*) [ ${#t[@]} = 0 ] || t=(--target=arm64-apple-darwin) ;;
+	-DKERNEL | -DKERNEL=*) k+=(-include "$here/include/xnu-type-builtins.h"
+		-mllvm --disable-atexit-based-global-dtor-lowering); [ -n "${RELISH_WARNINGS:-}" ] || w=(-w) ;;
+	arm64e-apple-*) k+=(-D__PTRAUTH_INTRINSICS__=1 -fptrauth-intrinsics -fptrauth-calls -fptrauth-returns -fptrauth-auth-traps
+		-fptrauth-vtable-pointer-address-discrimination -fptrauth-vtable-pointer-type-discrimination) ;;       # as Xcode's does by itself
+	arm64e) [ "$prev" != -arch ] || [ -z "${RELISH_USER_SDK:-}" ] || [ -z "${RELISH_USER_SDK:-}" ] || [ -z "${RELISH_USER_SDK:-}" ] || [ -z "${RELISH_USER_SDK:-}" ] || k+=(-fptrauth-intrinsics -fptrauth-calls -fptrauth-returns -fptrauth-auth-traps) ;;
+	esac
+	a+=("$x"); prev=$x
+done
+exec "$c" --no-default-config ${t[@]+"${t[@]}"} --ld-path="$T/env/bin/arm64-apple-darwin20.0.0-ld" -Qunused-arguments \
+	${k[@]+"${k[@]}"} ${a[@]+"${a[@]}"} ${w[@]+"${w[@]}"}

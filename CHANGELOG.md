@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-31 (testing): Mac and Linux from the same scripts; the branch linux-test is gone
+- What was in `linux-test` (kernels, boot images and helpers built on Linux) is in `testing` and in the kernel's `main` now. `build.sh` sees by itself where it runs; on a Mac nothing changes. No kernel built on Linux has been started on a phone yet.
+- Both kernels build there again with relish130's source, and `check-cpu-insns.sh` found a real fault: the kernel's small firehose library, made only on Linux, had a `stlur`, which this chip does not know, in the macOS kernel. It is
+  built without such instructions now (`kernel-sdk.sh`), and made anew where an older build is lying around.
+
 ## 2026-12-31 (testing): the iOS driver and helpers ready made, for building a root on Linux; nothing released yet
 - `scripts/release-prebuilt.sh` (Mac): builds the helpers, takes the last iOS driver, packs only our own programs from a list with their licences, and prints the command that publishes them. Not in it: `dpaux` and the request signer (GPL parts), firmware, anything of Apple's, macOS's programs.
 - `scripts/fetch-prebuilt.sh`: downloads that file and unpacks it only if its SHA-256 is the one in `scripts/prebuilt.conf`. On Linux `mkios27root-mac.sh` does this by itself. Tried on Linux with a made-up release: download, second run, wrong sum.
@@ -254,6 +259,13 @@
   how long the GPU takes (1 to 2 ms at 2560x1440), and that WindowServer sends the same desktop surface when only the cursor moves. Older, measured on a phone: 3.4 ms a frame by the CPU at 1920x1080.
 - iOS's code is unchanged (compared after the preprocessor's choice of system). Built for the 7T Pro 5G and the 7 Pro.
 
+## 2026-12-28 (branch linux-test): Relish's own programs build on Linux; none of these builds has run on a phone yet
+- **`bash scripts/linux/userland.sh`** builds the 20 programs an iOS root needs (Wi-Fi, sound, Bluetooth, sensors, brightness, GPS, ...), `userland.sh macos` macOS's helpers, and `userland.sh run COMMAND` runs another script with
+  these tools, such as `helpers-install.sh PHONE_IP`. After pulling this, run `bash scripts/linux/setup.sh` again.
+- Nothing of Apple's SDK is used: the C headers for Darwin come from the Zig compiler's package, the framework headers are our own (`scripts/linux/sdk`, only what our programs use), and `bin/codesign` signs with relish-userland's machosign.c.
+- Compared with the copies a Mac built: every function they share is taken from the same system library, the audio driver's pointers are signed the same way, and all signatures check out.
+- Still only on a Mac: the Relish app (UIKit), the camera, the GPU driver.
+
 ## 2026-12-28 (testing): iOS roots on Linux, HFS+ in a file on userdata; not tested on a phone yet
 - **`scripts/ios/mkios27root-mac.sh` runs on Linux** and makes HFS+ roots there: `mkhfs.py` writes the volume itself (case-sensitive, journaled, hard links), so nothing is mounted and no driver is needed. APFS roots still need a Mac.
 - **`./build.sh -iosroot partition|file|hfsfile`**: `hfsfile` is new, HFS+ in the root file on userdata (`ROOTFILE_MAP=` for the root script). `rootfile-simg.py` leaves an HFS+ volume's free space alone, so the flash is small.
@@ -346,6 +358,16 @@
   process started afterwards: the ground for tweaks, used by nothing yet.
 - Laid out in the app, not made yet: boot image, iOS version and driver updates from a server on one's own computer, and Install Sileo.
 - Checked off the phone: the signer's hashes page by page and its DER entitlements against rcodesign's (the same bytes), 1,500 damaged programs, the installer and helper on Linux with 20 bad IPA files; the kernel files compile for iOS and macOS.
+
+## 2026-12-28 (branch linux-test): kernels and boot images build on Linux
+- `./build.sh` runs on Linux (x86_64 and arm64) after `bash scripts/linux/setup.sh` once: no root, no Xcode, about 2 GB. It installs clang 21 and Apple's open source linker and object
+  tools (ld64, cctools) from conda-forge and builds mig from Apple's source. `scripts/linux/bin` stands in for xcrun, ditto, plutil and the like. The kernel takes nothing from Xcode's SDK.
+- `./build.sh -device hotdogg -os iOS,macOS -kernelonly` compiles both kernels with nothing but the repos: the kernel SDK (KERNEL_SDK_BOOTSTRAP on a Mac) is made from Apple's libdispatch source
+  (`scripts/linux/kernel-sdk.sh`). A boot image still needs your own files in local.conf, as on a Mac: the KDK, the phone's stock boot image and firmware, the device tree, iOS's kernelcache. Checked against the Mac's relish99: the same 27,801 exported symbols, the same segments, the same exported headers, the same prelink. **Not booted yet.**
+- What differs: only Apple's clang can describe a type's layout to the kernel's allocator and add its bounds checks, so a kernel from Linux has less hardening against memory bugs. Mac builds are as before.
+- `iig` (DriverKit's interface generator) is not open source: what it makes of XNU's own .iig files is kept in the kernel repo (`iokit/DriverKit/iig`); after changing one, `scripts/linux/iig-save.sh` on a Mac.
+- Kernel source: makesyscalls.sh, the SHA-256 code, OSData.h and OSKext.cpp no longer assume Apple's awk and clang.
+- Not on Linux yet: the GPU driver. The userland tools and the OS roots: see above.
 
 ## 2026-12-28 (testing): graphics memory, and the glass looked into (relish-gpu 397-401)
 - relish-gpu 399 (works): backboardd held 3.3 GB of graphics buffers soon after a respring, 1.0-1.3 now. Freedreno's store of idle buffers stops at 384 MB, idle heap textures at 128 MB a heap.
