@@ -13,8 +13,8 @@ P=$(cd "$(dirname "$0")/.." && pwd); T=$(dirname "$P"); REPO=${PREBUILT_REPO:-pr
 G=$T/relish-gpu; U=$T/relish-userland/ios; B=$G/out/m5-plugin-ios27/NativeAdrenoMetal.bundle
 MESA_LICENSE=${MESA_LICENSE:-$T/../metal-work/turnip/mesa/docs/license.rst}; [ -f "$MESA_LICENSE" ] || MESA_LICENSE=$T/../../metal-work/turnip/mesa/docs/license.rst
 UNI=${UNIXNU:-$T/../ios-sweet-latest/work/UniXNU}; [ -d "$UNI" ] || UNI=$T/../../ios-sweet-latest/work/UniXNU
-HELPERS="wland netsvc sweet-displayd rebootbl sweet-gnssfeed sweet-bars adspd tfa btbridge spinwatch tsample ptop oslog mgtool perfstate torchd relish-settingsd relish-ipa relish-clean relish-update relish-tweaks lsreg mgq panelbright"
-NEEDED="wland netsvc sweet-displayd rebootbl sweet-gnssfeed adspd tfa btbridge spinwatch oslog mgtool relish-settingsd relish-ipa relish-clean relish-update relish-tweaks lsreg mgq panelbright"	# without these the root script stops or the phone lacks something
+HELPERS="wland netsvc sweet-displayd rebootbl sweet-gnssfeed sweet-bars adspd tfa btbridge spinwatch tsample ptop oslog mgtool perfstate torchd relish-settingsd relish-storaged relish-ipa relish-clean relish-update relish-tweaks lsreg mgq panelbright"
+NEEDED="wland netsvc sweet-displayd rebootbl sweet-gnssfeed adspd tfa btbridge spinwatch oslog mgtool relish-settingsd relish-storaged relish-ipa relish-clean relish-update relish-tweaks lsreg mgq panelbright"	# without these the root script stops or the phone lacks something
 if [ "${1:-}" = --publish ]; then
 	V=$2; [[ "$V" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || { echo "a version is like 1.0 or 1.0.1, not '$V'"; exit 2; }
 	TAR=$(ls -t "$T"/out/relish-prebuilt-ios-*.tar.xz 2>/dev/null | head -1) || true; [ -f "$TAR" ] || { echo "nothing packed yet"; exit 1; }

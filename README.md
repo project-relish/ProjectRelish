@@ -148,6 +148,9 @@ Sensors: `bash scripts/ios/slpid-install.sh PHONE_IP` (then reboot), `--log` sho
 Tap to wake: `bash scripts/ios/tapwake.sh PHONE_IP` (`--undo`; `--log` records tap and raise to wake).
 `sysctl kern.sweet_hid_motion_mute` (relish59+): motion services that send no events, a bit per slot.
 `sh scripts/ios/health-pull.sh PHONE_IP` fetches today's crash reports and the memory and storage counters.
+iPhone Storage in Settings: `bash scripts/ios/storage-install.sh PHONE_IP` (then restart; no boot image), `--check` records what happens while the page is open. New roots and the Relish app's installer have it.
+More room for iOS where its root is a file (7T Pro 5G; relish132+): `bash scripts/ios/root-grow.sh android GIB` with the phone in Android, build and flash a boot image, then `root-grow.sh ios PHONE_IP`. Apps and data stay; it cannot be made smaller again.
+
 Home screen pages, widgets and the App Library stay built (`sbkeep`): `bash scripts/ios/sbkeep-install.sh PHONE_IP`; no boot image needed.
 Hardware encoding goes through VideoToolbox's encoder slot (`vtvenc`, installed by the same script; probe `vtenc_test`).
 Test clips with reference CRCs: `scripts/ios/venus-clips.sh` (needs ffmpeg; output in the gitignored `research/video/`).

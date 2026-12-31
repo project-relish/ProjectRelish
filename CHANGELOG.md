@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-31 (testing): iPhone Storage in Settings (works on the 7T Pro 5G)
+- **The page counted for ever because nobody answered it**: launchd leaves Apple's `spaceattributiond` out on this phone (its job asks for `filesystems: e-apfs` in the device tree). `relish-storaged` answers in its place, over the same protocol, and
+  measures by itself: Apple's takes iOS and the apps to be on volumes of their own and would have left out every app in /Applications. Works for APFS and HFS+ roots. No boot image; `scripts/ios/storage-install.sh IP`, then restart.
+- Built and installed with the Relish app, in new roots, and in the next release. Checked on Linux against a pretend phone with known sizes.
+
+## 2026-12-31 (testing): relish132: the 7T Pro 5G turns off instead of restarting (works)
+- **A panic at the end of every shutdown on an APFS root** (`vnode_rele_ext ... writecount -ve`, seen 12-24): the root is mounted read-write from the start, which nobody counted, and APFS closes the root disk as open for writing. The volume is
+  unmounted by then, so no files were at risk; the panic restarted the phone. The count is put right now, for iOS and macOS.
+- **The power chip was never told to turn off**: the bootloader leaves the PM8150 at "warm reset" for when the processor lets go of it. A power off sets "shut down" first, as OnePlus's kernel does. This is for the 7 Pro as well.
+- **A larger iOS root on the 7T Pro 5G, apps and data stay** (works, 40 to 80 GiB): `scripts/ios/root-grow.sh android 80` grows the root file from Android and fetches its new map; a new boot image; `root-grow.sh ios IP` has APFS take the room while iOS runs
+  (Apple's own `APFSContainerResizeEx`). `kern.sweet_root_bytes` says how large the disk is.
+
 ## 2026-12-31 (testing): Mac and Linux from the same scripts; the branch linux-test is gone
 - What was in `linux-test` (kernels, boot images and helpers built on Linux) is in `testing` and in the kernel's `main` now. `build.sh` sees by itself where it runs; on a Mac nothing changes. **iOS has started on a 7 Pro from a kernel, boot image and root made on Fedora 44** (TheKingKerellos, issue 2; root in a file on userdata, without firmware and driver).
 - `mkwlanfw.sh` works without Magisk where adb itself can be root (LineageOS, crDroid; not tried on a phone yet); the root script also asks when the graphics firmware is missing.

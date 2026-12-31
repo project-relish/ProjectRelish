@@ -476,6 +476,9 @@ if [ -f "$U/Relish.app/Relish" ] && [ -f "$U/relish-settingsd" ]; then
 	done
 	sudo install -o 0 -g 0 -m 0755 "$U/libsweet-tweaks.dylib" "$R/usr/lib/libsweet-tweaks.dylib"	# loads nothing until tweaks are turned on
 	jobs+=(settingsd)
+	if [ -f "$U/relish-storaged" ]; then	# iPhone Storage in Settings; release 1.0 has none yet
+		sudo install -o 0 -g 0 -m 0755 "$U/relish-storaged" "$R/private/var/local/bin/relish-storaged"; jobs+=(storaged)
+	fi
 	echo "Relish app: installed; its helper starts with the phone"
 else
 	echo "WARNING: no Relish app in $U (scripts/ios/app-install.sh --build DIR): the root is without it" >&2
@@ -561,6 +564,10 @@ J['settingsd'] = ('/System/Library/LaunchDaemons/org.relish.settingsd.plist', {
     'Label': 'org.relish.settingsd', 'ProgramArguments': ['/var/local/bin/relish-settingsd', 'serve'], 'RunAtLoad': True,
     'KeepAlive': True, 'ThrottleInterval': 10, 'POSIXSpawnType': 'Interactive',
     'StandardOutPath': '/var/local/relish-settingsd.out', 'StandardErrorPath': '/var/local/relish-settingsd.out'})
+J['storaged'] = ('/System/Library/LaunchDaemons/com.apple.spaceattributiond.plist', {
+    'Label': 'com.apple.spaceattributiond', 'ProgramArguments': ['/var/local/bin/relish-storaged'], 'POSIXSpawnType': 'Interactive',
+    'MachServices': {'com.apple.spaceattributiond': True, 'com.apple.spaceattributiond.public': True},
+    'StandardOutPath': '/var/local/relish-storaged.out', 'StandardErrorPath': '/var/local/relish-storaged.out'})	# in the place of Apple's, which launchd leaves out here (launchd-add-job.py)
 J['mgfix'] = ('/System/Library/LaunchDaemons/com.sweet.mgfix.plist', {
     'Label': 'com.sweet.mgfix', 'ProgramArguments': ['/var/local/bin/sweet-mgfix'], 'RunAtLoad': True,
     'KeepAlive': False, 'POSIXSpawnType': 'Interactive',

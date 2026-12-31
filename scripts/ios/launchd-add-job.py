@@ -38,6 +38,12 @@ JOBS = {
         'Label': 'org.relish.settingsd', 'ProgramArguments': ['/var/local/bin/relish-settingsd', 'serve'], 'RunAtLoad': True,
         'KeepAlive': True, 'ThrottleInterval': 10, 'POSIXSpawnType': 'Interactive',
         'StandardOutPath': '/var/local/relish-settingsd.out', 'StandardErrorPath': '/var/local/relish-settingsd.out'}),
+    # 2026-12-31: iPhone Storage in Settings (relish-userland/ios/settings/relish-storaged.m; storage-install.sh). In the place of Apple's job, which launchd
+    # leaves out here (_LimitLoadToDeviceTree filesystems:e-apfs). Started when Settings asks
+    'storaged': ('/System/Library/LaunchDaemons/com.apple.spaceattributiond.plist', {
+        'Label': 'com.apple.spaceattributiond', 'ProgramArguments': ['/var/local/bin/relish-storaged'], 'POSIXSpawnType': 'Interactive',
+        'MachServices': {'com.apple.spaceattributiond': True, 'com.apple.spaceattributiond.public': True},
+        'StandardOutPath': '/var/local/relish-storaged.out', 'StandardErrorPath': '/var/local/relish-storaged.out'}),
     # 2026-12-25: signatures for Stocks and the Weather widget (relish-userland/ios/signd; signd-install.sh)
     'signd': ('/System/Library/LaunchDaemons/org.relish.signd.plist', {
         'Label': 'org.relish.signd', 'RunAtLoad': True, 'KeepAlive': True, 'POSIXSpawnType': 'Interactive',

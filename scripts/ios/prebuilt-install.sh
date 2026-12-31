@@ -69,7 +69,7 @@ put "$D/userland/libsweet-tweaks.dylib" /usr/lib/libsweet-tweaks.dylib 755
 (cd "$D/userland/Relish.app" && find . -type f) | sed 's#^\./##' > "$W/app"
 while read -r f <&4; do m=644; [ "$f" != Relish ] || m=755; put "$D/userland/Relish.app/$f" "/Applications/Relish.app/$f" $m; done 4< "$W/app"
 L=/System/Library/xpc/launchd.plist
-p "cat $L" </dev/null > "$W/j.plist"; python3 "$S/launchd-add-job.py" "$W/j.plist" "$W/j2.plist" settingsd; put "$W/j2.plist" $L 644
+p "cat $L" </dev/null > "$W/j.plist"; python3 "$S/launchd-add-job.py" "$W/j.plist" "$W/j2.plist" settingsd $([ ! -f "$D/userland/relish-storaged" ] || echo storaged); put "$W/j2.plist" $L 644
 echo "== the Home Screen (sbkeep)"
 SB=/System/Library/CoreServices/SpringBoard.app/SpringBoard
 put "$D/userland/sbkeep.dylib" /usr/lib/sbkeep.dylib 755; p 'touch /var/local/gl.log; chmod 666 /var/local/gl.log' </dev/null
@@ -92,7 +92,7 @@ python3 - "$W/l.plist" <<'PY'
 import plistlib, sys
 have = {j.get('Label') for j in plistlib.load(open(sys.argv[1], 'rb'))['LaunchDaemons'].values()}
 for n, l in (('wland', 'com.sweet.wland'), ('sweet-displayd', 'com.sweet.displayd'), ('adspd', 'com.sweet.adspd'), ('btbridge', 'com.sweet.btbridge'), ('sweet-gnssfeed', 'com.sweet.gnssfeed'),
-             ('sweet-bars', 'com.sweet.bars'), ('spinwatch', 'com.sweet.spinwatch'), ('torchd', 'com.relish.torchd'), ('relish-settingsd', 'org.relish.settingsd')):
+             ('sweet-bars', 'com.sweet.bars'), ('spinwatch', 'com.sweet.spinwatch'), ('torchd', 'com.relish.torchd'), ('relish-settingsd', 'org.relish.settingsd'), ('relish-storaged', 'com.apple.spaceattributiond')):
     print('  %-15s %s' % (n, 'yes' if l in have else 'NO: this phone\'s root has no job for it (a new root has)'))
 PY
 bash "$S/app-install.sh" "$ip" --register || echo "(the app is not on the Home Screen yet: after the restart run app-install.sh $ip --register)"

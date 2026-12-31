@@ -69,12 +69,13 @@ cc -o "$W/rebootbl" "$U/jb/rebootbl.c"
 cc -o "$W/mgtool" "$U/jb/mgtool.c" -framework CoreFoundation
 cc -fobjc-arc -o "$W/lsreg" "$U/flame/lsreg.m" -framework Foundation -framework MobileCoreServices
 cc -o "$W/mgq" "$U/jb/mgq.c" -framework CoreFoundation -lMobileGestalt
-codesign -f -s - "$W/relish-clean" "$W/relish-settingsd" "$W/relish-ipa" "$W/relish-update" "$W/relish-tweaks" "$W/libsweet-tweaks.dylib" "$W/mgq" "$W/panelbright" "$W/rebootbl" "$W/mgtool"
+cc -fobjc-arc -o "$W/relish-storaged" "$U/settings/relish-storaged.m" -framework Foundation	# iPhone Storage in Settings
+codesign -f -s - "$W/relish-storaged" "$W/relish-clean" "$W/relish-settingsd" "$W/relish-ipa" "$W/relish-update" "$W/relish-tweaks" "$W/libsweet-tweaks.dylib" "$W/mgq" "$W/panelbright" "$W/rebootbl" "$W/mgtool"
 codesign -f -s - --entitlements "$U/flame/lsreg-ents.plist" "$W/lsreg"
 if [ "$ip" = --build ]; then
 	[ -n "${2:-}" ] || { echo "BUILD OK (nothing was installed)"; exit 0; }
 	mkdir -p "$2"; rm -rf "$2/Relish.app"; cp -R "$A" "$2/"
-	for f in relish-settingsd relish-ipa relish-clean relish-update relish-tweaks lsreg mgq panelbright libsweet-tweaks.dylib; do cp "$W/$f" "$2/$f"; done
+	for f in relish-storaged relish-settingsd relish-ipa relish-clean relish-update relish-tweaks lsreg mgq panelbright libsweet-tweaks.dylib; do cp "$W/$f" "$2/$f"; done
 	echo "== built into $2"; exit 0
 fi
 
@@ -84,6 +85,7 @@ put "$W/relish-settingsd" $B/relish-settingsd 755
 put "$W/relish-ipa" $B/relish-ipa 755
 put "$W/relish-clean" $B/relish-clean 755	# before the new relish-settingsd starts it
 put "$W/relish-update" $B/relish-update 755
+put "$W/relish-storaged" $B/relish-storaged 755
 put "$W/relish-tweaks" $B/relish-tweaks 755
 put "$W/libsweet-tweaks.dylib" /usr/lib/libsweet-tweaks.dylib 755	# loads nothing until tweaks are turned on
 put "$W/lsreg" $B/lsreg 755
@@ -102,7 +104,7 @@ done
 echo "== the helper starts with the phone"
 L=/System/Library/xpc/launchd.plist
 p "cat $L" </dev/null > "$W/l.plist"
-python3 "$S/launchd-add-job.py" "$W/l.plist" "$W/l2.plist" settingsd
+python3 "$S/launchd-add-job.py" "$W/l.plist" "$W/l2.plist" settingsd storaged
 put "$W/l2.plist" $L 644
 
 echo "== the Home Screen is told"
