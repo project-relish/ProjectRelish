@@ -1,5 +1,119 @@
 # Changelog
 
+## 2026-12-31 (testing): the iOS driver and helpers ready made, for building a root on Linux; nothing released yet
+- `scripts/release-prebuilt.sh` (Mac): builds the helpers, takes the last iOS driver, packs only our own programs from a list with their licences, and prints the command that publishes them. Not in it: `dpaux` and the request signer (GPL parts), firmware, anything of Apple's, macOS's programs.
+- `scripts/fetch-prebuilt.sh`: downloads that file and unpacks it only if its SHA-256 is the one in `scripts/prebuilt.conf`. On Linux `mkios27root-mac.sh` does this by itself. Tried on Linux with a made-up release: download, second run, wrong sum.
+- `mkios27root-mac.sh` stops before anything long when the phone's firmware is missing (no Wi-Fi without it) and asks: look again, continue, or quit; `NO_WIFI=1` goes on without asking.
+- **The Relish app and sbkeep (the smooth Home Screen) are in the release and in every new root**, built in, not added later (`mkios27root-mac.sh`; on a Mac it builds them when they are missing). SpringBoard is told to load sbkeep by
+  `sbkeep-springboard.py` on your own computer, Mac or Linux, without codesign; Apple's file is in no release. It takes the place of the old `sbquiet` where a phone has that. Checked: iOS 27.2's own SpringBoard (every page hash, the entitlements unchanged) and the whole root script on Linux with stand-ins. **Works on the 7 Pro (2026-12-31, relish130, driver 442)**, installed with `prebuilt-install.sh`; this package not tried on the 7T Pro 5G, and no root made with it has been started yet.
+- A release is tested before it goes out: `release-prebuilt.sh` packs, `scripts/ios/prebuilt-install.sh IP` puts that very file on a phone (`--check`: is it all there and running), `release-prebuilt.sh --publish 1.0` publishes it without
+  building again. Releases have version numbers (1.0, 1.1, ...); the driver's own number (442) and the kernel's (relish130) stay as they are.
+- `mkwlanfw.sh` copies that firmware from a rooted phone's Android, now also for sound, Bluetooth and graphics, from the slot Android runs from and into the right folder; not tried on a phone since the change.
+- The 7T Pro 5G's `hotdogg-extras.sh` and `hotdogg-mkroot.sh` find the other repositories again (they still used the folders from before Relish).
+- relish-gpu has a LICENSE.txt (MIT, as its files already said).
+
+## 2026-12-30 (testing): relish130: macOS docked: the monitor and the phone's screen both copied by the GPU; on the phone, **not shown to work in the dock**
+- Docked, everything went through the CPU: 6.2 ms a frame for the phone's screen and 10.9 for a 3840x1080 monitor, about 35 frames a second. The GPU's path (`fbdp_gpu_frame`) had one set of state for one of the two, the phone's second buffer lay where the monitor's is, and a monitor whose second buffer is ordinary memory (3840x1080, 2560x1440) was left out.
+- Each screen has its own state, second buffer, GPU window and thread now, under its own lock (`sweet_fbouts[2]` and the like: [0] monitor, [1] phone). The phone's second buffer when docked: 18 MB of ordinary memory, in the display's window from slot 4 on. Undocked nothing changes (seen: 611 frames by the GPU, the picture whole).
+- The monitor's GPU copies are on again (`kern.sweet_fb_dp_gpu`; off since relish118, when the picture stopped after a second, cause not found then); its cursor is blended in, the cursor pipe stays off.
+- `scripts/macos/dock-speed.sh IP`: both screens with a moving window, the monitor by the CPU and by the GPU, and whether the monitor still gets pixels; it switches the GPU's copies off again if not.
+- The one dock test (12-30, started 16:23) ended without a line, not even that a dock was found, and the phone did not answer afterwards. Whether it crashed, restarted or only lost Wi-Fi is **not known**; the new dock code is the first suspect (**guess**).
+
+## 2026-12-30: macOS: logging in went back to the login window; fixed (the owner's password at the lock screen, 12:46: `SecKeychainLogin returned success`, the call loginwindow died in before; a full log out and in is not tried)
+- `securityd` died at every program it had to check, and loginwindow with it when that fell into the login (09:55 and 09:56, twice in a row). Not relish128: the same crash is in reports since 12-29 20:07.
+- Cause, our own: `patch-macos27-codesign-public.py` and `-off.py` wrote "skip the next instruction" (`cbz x3`) with a distance of 512 KB instead of 8 bytes into `SecCodeCheckValidityWithErrors` and its static twin. A caller that wants no error text ran into other code and came back with its stack 128 bytes off.
+- `patch-macos27-codesign-cbz.py` mends the two instructions and their page hashes in a library file whatever else is patched in it; the two scripts, `macos27-extras.sh` and `macos27-dsc-ls-install.sh` have the right ones now. There are two copies on the phone; macOS loads the one in `/System/Library/dyld`. The old ones are beside them (`.pre-cbz`).
+- Measured (`relish-userland/macos/tests/seccheck.c`): before, stack off by 128 and a crash; now 0 and it returns. After the first start with it one `securityd` process served all queries; before, three died within 20 s.
+- `relish-userland/macos/tests/crash-chain.c` says which functions were on the stack of a crash whose report has only garbage (addresses of code only).
+
+## 2026-12-30 (testing): relish125 to 128: macOS on the phone's screen: 25 -> about 80 frames a second with a window moved by its program, 90 for what WindowServer moves itself
+- relish125: WindowServer's picture went through an extra copy and waited for a timer; now one turned copy, shown at once.
+- **Why the GPU's frames reset the phone** (relish107 to 126): clang used `eor3`, an instruction this chip does not have, for a small loop in the display's code; in the kernel that is a reset without a word. relish127 takes away by name what the chip lacks (`MakeInc.def`; "+nosha3" does nothing there), and `build.sh` makes no image of a kernel with such instructions (`scripts/check-cpu-insns.sh`, 5 s). The iOS kernel had none.
+- relish128: the GPU copies to the panel and the cursor is the display's own, from the start (`kern.sweet_try` 0). A copy may take a second before the path is given up (127 gave up once while macOS started).
+- Measured in one session, three times each in turn, glass window: by the GPU 374, 382 and 383 frames in 6 s, by the CPU 272, 263 and 286. **These six ran at the lock screen**, as did all of relish127 and 128: macOS locks right after its automatic login, and with the lock screen's blinking text cursor WindowServer draws nothing for 235 ms of every second. They compare the two ways, but say nothing about the speed in use. relish125's CPU copy, unlocked: 408 to 454 in 6 s (68 to 76 a second).
+- **Unlocked** (relish129, the same display code as 128 and the recorder for macOS), 5 s each: a glass window moved by its program 390 to 414 frames (78 to 83 a second, seven runs, nothing over 38 ms); a glass pane WindowServer moves by itself 448 and 450 (90 a second, 12 and 4 late). WindowServer needs about 7 ms from the refresh to the frame; in the refreshes missed it has nothing new yet. A drag by hand and scrolling are not measured yet. No GPU reset; the picture is whole.
+- `scripts/macos/move-prof.sh IP "what changed"` measures it with a window that moves by itself (`relish-userland/macos/tests/macos-moves.m`).
+
+## 2026-12-30: macOS: the speaker no longer goes away at the end of a sound; works
+- relish122's fix was loaded and never called: there are two classes named Core_Audio_Driver, one in the CoreAudio library and one in the driver's own process, and `objc_getClass` gives the library's. It takes the process's own now (`relish-userland/macos/macos/audio-stop-fix.c`).
+- Measured: before, the driver's process died after each of three sounds; now one process lives through three, and through twelve short and overlapping ones. No restart needed; `scripts/macos/sound-fix.sh IP` puts it on a phone.
+
+## 2026-12-30 (testing): driver 442: Liquid Glass that is there in one redraw and gone in the next; works on macOS; built for iOS, not installed
+- Seen on macOS 27 behind Maps' sidebar, search field and buttons, and in the Dock. Not "missing": over 51 redraws of the same screen with the same data the sidebar's glass was right in 9 (`scripts/macos/glass-odds.sh IP`).
+- Cause, one word in Mesa's shader compiler (upstream's too): a texture the GPU fetches before a pixel shader starts got the texture's number as its sampler's number. The glass reads its shape as texture 4 with sampler 1; the GPU took sampler 4 of a list of two, that is whatever lay
+  behind the list in memory, usually another draw's texture. With a width of 35 there it read the shape in pixels instead of 0 to 1: an empty corner, and no glass.
+- Measured on the phone with recorded glass draws among fresh textures (`relish-gpu/tools/m5/relish_loop.m`): 352 of 880 draws empty with driver 441, none of 880 with 442.
+- 139 of the 255 recorded pixel shaders with such a fetch had a wrong sampler: most of Liquid Glass and its blurs, and the camera's noise reduction. **Guess**: that iOS's "glass loses its frosted fill" (12-28, only the fills that read their shape from an image) was the same.
+- After the restart, driver 442 in WindowServer: the sidebar's glass was right in 41 of 41 redraws, with the same numbers each time; search field, map buttons, Dock and menu bar are whole in the picture of the screen.
+- `glass-sweep.sh` measured each switch once; with a fault that comes and goes that shows only that a switch does not cure it.
+
+## 2026-12-30 (testing): relish124: a GPU reset no longer takes other programs' drawing with it; on the phone, no reset has come yet to try it
+- Pieces of the picture without the Dock, strips older than the rest: opening Maps on macOS stalled the GPU twice for 505 ms (log of 14:07:40 and 14:07:41), the time after which the kernel resets it when a job reaches for memory that is not mapped. The reset dropped every job queued behind the bad one, some fifty, mostly WindowServer's, which took them for drawn.
+- Only the bad job is dropped now; the others are queued again (`sweet_gpu.c`, as Linux's msm does it). A program that does it twice within 2 s loses its own queued jobs too.
+- `sysctl kern.sweet_gpu_stuck` keeps the last 8 resets: whose job, which address, and who unmapped it when. What Maps does wrong is **not known yet**.
+- The monitor's frame was copied after 50 ms even when the GPU had not finished it; the last picture stays now until it has, a second at most.
+- A frame copied by the CPU is copied once more 100 ms after the last one (`kern.sweet_fb_again` counts how often that found another picture).
+- Speckled Messages and Mail icons in the Dock, **guess**: macOS kept them from the driver before 379. `scripts/macos/icons-fresh.sh IP` has them drawn again.
+
+## 2026-12-30: relish123: macOS on the phone's screen and on the dock's monitor at the same time; works
+- Seen on hotdogg with the Odyssey G9: the desktop fills it at 3840x1080 at 120 Hz, the phone's screen is on beside it, and a size chosen in Displays takes (dark for 10 to 15 s while the link starts again).
+- The phone's screen stayed dark at first: `sweet-displayd` blanked it whenever a monitor was on (since 2026-12-10). Now only if the monitor uses its memory or it was switched off; and its brightness is the phone display's, not the main display's.
+- Only the left half showed at first: the right half's pipe lay in the mixer's lowest stage; it lies one higher now, as the panel's own right half does. `dpaux half` tries seven ways by the mixer's checksum, for a phone where this is not it.
+- relish122: the smaller size works, macOS no longer takes the G9 for a television; but it had remembered it as one ("independent") and left it out again. `relish-screens join` puts it into the desktop and has macOS remember that.
+- `scripts/macos/gpu-look.sh IP`: which GPU driver is on the phone and in each program, what it refused, and pictures of both screens.
+- As on a real Mac both displays are on: arrange, mirror, main display, size and rate in System Settings > Displays. `relish-screens phone off` and `monitor off` (and `on`) switch one off, for which Settings has nothing; the phone's comes back by itself when the monitor goes.
+- Kernel: at 3840x1080 and 2560x1440 the monitor's second buffer was the phone screen's own memory, which is why that went dark. It is 19 MB of ordinary memory now, taken at the start and mapped for the display by the bank the scaler uses. If that fails: as before, the phone dark, and `dmesg` says so.
+- The display's scaler and the monitor use the same mixer: while a monitor is on, scaling goes to the CPU.
+- The speaker still goes at the end of a sound with our stop in front of macOS's. `scripts/macos/sound-fix.sh IP --report` fetches macOS's two newest crash reports.
+
+## 2026-12-30 (testing): relish122: the dock's monitor as part of the desktop; the speaker at the end of a sound; neither worked yet
+- The hardware path is good: plain colours showed on the G9 at 2560x1440 at 60 Hz and 3840x1080 at 120 Hz (`scripts/macos/dock-frame.sh IP`). The frames macOS drew for it were empty (every pixel looked at was 0), and its list of displays had the phone's only.
+- Cause (WindowServer's log and SkyLight 27.2's code): macOS goes by a monitor's size and takes a very large one for a television. A television is left out of the desktop ("independent output") until somebody says in a prompt what to show on it; the prompt is on the phone's screen, which is dark while docked.
+  `dpaux` tells macOS a size of at most 31 inches across now, and `relish-screens dock` puts a display that was left out into the desktop. **Guess** until seen: that nothing else keeps it out.
+- `dpaux`: a monitor starts in the mode it prefers itself (3840x1080 at 120 Hz on the G9), then 2560x1440 at 60 Hz if that fails. 3840x1080 at 60 Hz, which the G9 does not list, stays in Displays to choose (it may have stayed asleep there: **not sure**); 100 Hz is gone.
+- macOS hands over a chosen mode as colour, timing; we read timing, colour, so a size or rate chosen in Displays did nothing.
+- Sound: the switch relish121 set does nothing, also after a restart, and is taken out again. Our speaker driver now stops the event link's receiver itself before macOS's method looks for the semaphores' one (`relish-userland/macos/macos/audio-stop-fix.c`). `scripts/macos/sound-fix.sh IP` builds it, puts it on the phone and plays three sounds.
+- `scripts/macos/dock-check.sh IP`: is the monitor in the desktop, in short lines.
+
+## 2026-12-29 (testing): relish121: macOS keeps the dock's monitor; the speaker's crash; the monitor is kept but black, the sound still breaks
+- relish120 on the phone: macOS shows on the phone's screen again, the dock links at 3840x1080 at 60 Hz, but the monitor is black: WindowServer switched it on and off again within 7 ms. Cause (read in QuartzCore and SkyLight): an external display's plain 8-bit modes count only if their colour entry has
+  `EOTF` 0 (standard range); ours said 1, so none of the 9 modes was left. A built-in display is not checked, so the phone's screen never showed it. The monitor says 0 now.
+- Sound: the speaker went and came back because the process our driver runs in died each time a sound ended (4 processes in one evening's log). Cause (read in CoreAudio 27.2): with its switch `Event_Link_OoP_IO` on, which it is when no file says otherwise, macOS starts the sound over event links and stops it as if over semaphores: a null pointer.
+  `scripts/macos/sound-fix.sh IP` turns the switch off, from the next restart (macOS reads its switches into a table at start; without a restart all three test sounds still ended the process), then `--check` plays three sounds; new installs get it from `audio-install.sh`. **Guess** until tried: that macOS goes by the file.
+
+## 2026-12-29 (testing): relish120: macOS on the phone's screen again; works, the monitor stays black
+- relish119 left the phone dark: WindowServer opened the monitor's display only (unplugged) and drew for a virtual screen. Cause: macOS's IOMobileFramebuffer counts the display hardware in the device tree and stops looking after as many services as that; there was one node, and the monitor was found first.
+  The kernel now adds a second node (`/arm-io/dispext0`, `device_type` `ext-display-subsystem`) when it makes the monitor's display.
+- USB PD: a dock that stays silent through two Type-C recoveries gets a third with the port off for 3 s before PD gives up until it is unplugged (relish119: PD was off, no DP alt mode; why the dock was silent is not known).
+- `scripts/macos/quick-look.sh IP`: a dark screen or a crash in macOS, short questions, one that hangs is named and left. `scripts/macos/sound-log.sh IP FROM TO`: the phone's log of the sound service for a given time.
+
+## 2026-12-29 (testing): relish119: the dock's monitor is a display of its own; phone's screen dark
+- Seen with relish118: landscape works and the monitor keeps its picture, but every size had black on all four sides, and Displays had no rates. Cause (`scripts/macos/dock-size.sh`, and QuartzCore's code): macOS hands a chosen size to the kernel only for a display that can be plugged in. For the
+  built-in panel it goes on drawing 3120x1440 and puts the smaller desktop inside.
+- So as on a Mac: a second framebuffer service with `external` set, plugged in and out as dpaux docks and undocks, with the monitor's name, UUID, sizes and rates. The panel is the built-in display again, with its one mode and macOS's own scaled sizes. The boot option "No dock / external display" leaves it out.
+- While docked, `relish-dockd` switches the phone's screen off in macOS (`relish-screens`, new; `SLSConfigureDisplayEnabled`), as a closed lid does. **Guess** until seen: that this call works here.
+- `dpaux`: a monitor starts in its own resolution, 3840x1080 at 60 Hz on the G9 (listed at 120 Hz only), 100 and 120 Hz beside it; 120 Hz over two lanes keeps the monitor's line and leaves out blank lines, where it had fewer blank pixels a line than HDMI allows. It docks straight in the mode chosen last
+  (`kern.sweet_fb_desk`); one that fails is left out until the next restart, not for ever, and the other rates are tried before 2560x1440.
+- relish118's size list for both screens is gone again. Charging from the dock (USB PD) is confirmed. `scripts/macos/sound-look.sh`: why sound from the speaker crashes.
+
+## 2026-12-29 (testing): relish118: macOS in landscape, sizes to choose from, on the phone and on a monitor; not built yet
+- macOS on the phone's own screen is landscape now, 3120x1440 (sharp as "looks like 1560x720"), touch with it. Upright, or landscape the other way round: in the boot menu's Options. Drawn by the CPU for now.
+- Displays offers 3120x1440, 2560x1440, 1920x1080, 3840x1080 and 1280x720. Any of them is shown on the phone and on the monitor, as large as it fits, black around it. Before, a monitor got the phone's upright desktop: macOS reads the sizes once, when it starts, and does not ask to
+  hear of a monitor (it registers for notification type 1, power, not 0, hotplug), so the list we changed on docking was never read. If the monitor has a mode of the chosen size, `relish-dockd` sets it. **Guess**: that macOS takes a size chosen from this list.
+- The docked desktop's GPU copies and hardware cursor (relish106) are off until it is known what stopped the monitor's pixels after a second: `kern.sweet_fb_dp_gpu`, `kern.sweet_fb_dp_cursor`.
+
+## 2026-12-29 (testing): relish118: Bluetooth's daemon on macOS, finer markers for macOS's reset; not built yet
+- macOS's bluetoothd ended every 10 s: our stand-in for Apple's Bluetooth kext refused it a notification port and two shared memory areas (read in bluetoothd 27.2). It gets them now. Not there yet: Bluetooth keyboards and mice, which the kext turns into HID devices.
+- `sweet-bt` did not see the daemon ending and starting again (it looks every 5 s, the daemon lived for less than one): it goes by launchd's count now, and takes the Bluetooth sound plug-in out again with the daemon.
+- macOS on the phone with driver 441 and the new helpers: starts, Wi-Fi and sound are up, no more kernel traps for the clock.
+- relish117 found it in two starts: macOS stays up without the GPU's copies for the phone's own screen (try 2). It goes down right after "looking at the display", before the first copy. relish118 marks every step from there on: `sysctl kern.sweet_try=1` in macOS, then restart; try 2 follows by itself.
+
+## 2026-12-29 (testing): relish117: macOS looks for what resets the phone; works: it stays up at try 2
+- relish116's macOS (the first one started since 2026-12-21 or so) resets the phone a second or two after WindowServer's first frame, without a panic (research/macos-boot/relish116.txt). New there: frames for the phone's own screen copied by the GPU, and a hardware cursor (relish107);
+  at the same time the old Wi-Fi helper starts.
+- A macOS boot that does not reach 90 s has failed, and the next one leaves something out: the hardware cursor, the GPU copies, /dev/pmem, both. What works stays. `sysctl kern.sweet_try` (iOS too) shows it with the last lines of each failed boot; `kern.sweet_try=0` turns it off.
+- The steps in question are written to the disk before they are done, and an ordered restart says so in the log.
+
 ## 2026-12-29 (testing): relish116: Liquid Glass over a video gets the video's current picture; not tested on a phone yet
 - Glass over a playing video flickered a little. iOS reads the video there through a colour picture our GPU driver makes from each video buffer, again only when the buffer's change counter has moved. The kernel's video decoder and scaler never moved it, so
   the glass could be drawn from old pictures. They do now. **Guess**: that this is all of the flicker.

@@ -35,7 +35,8 @@ HASHES = {1: "sha1", 2: "sha256", 3: "sha256", 4: "sha384"}
 # The non-error APIs are eight-byte, plain-ARM64 success returns.
 SUCCESS = bytes.fromhex("00008052c0035fd6")  # mov w0, #0; ret
 # For APIs with CFErrorRef * in x3: if non-null, store NULL, then return 0.
-SUCCESS_CLEAR_X3 = bytes.fromhex("430040b47f0000f900008052c0035fd6")
+# 2026-12-30: "cbz x3, #8" is 430000b4; 430040b4, as it was, jumps 512 KB (securityd died of it, see patch-macos27-codesign-cbz.py)
+SUCCESS_CLEAR_X3 = bytes.fromhex("430000b47f0000f900008052c0035fd6")
 
 # (name, cache VA, original lowered bytes, replacement bytes, note)
 PATCHES = [
@@ -215,7 +216,7 @@ def main() -> int:
             f.close()
 
 
-PATCHED_SHA256 = "2b65f01d21adf7b662ca4c8fdd3aa87014d2d9fd10dd09032fc6986ae0b10b3f"
+PATCHED_SHA256 = "15445b6a192e12186809c5656392a741a1257b24698a40682ee4e7d5b4ae36be"
 
 if __name__ == "__main__":
     raise SystemExit(main())

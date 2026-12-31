@@ -4,10 +4,11 @@
 # executable (insert-dylib.py), re-signed ad hoc with SpringBoard's own entitlements; the original stays as
 # SpringBoard.pre-sbkeep. Run on the Mac:
 #   bash scripts/ios/sbkeep-install.sh PHONE_IP          install or update
+#   bash scripts/ios/sbkeep-install.sh --build FOLDER    only build sbkeep.dylib, into FOLDER (for a root or a release)
 #   bash scripts/ios/sbkeep-install.sh PHONE_IP --undo   put SpringBoard's original back and respring
 # ios-sweet, MIT.
 set -euo pipefail
-[ $# -ge 1 ] || { sed -n 2,8p "$0"; exit 2; }
+[ $# -ge 1 ] || { sed -n 2,9p "$0"; exit 2; }
 TOOLS=$(cd "$(dirname "$0")" && pwd)
 R=$(cd "$TOOLS/../../.." && pwd)
 LOWER=${LOWER_MACHO:-$R/relish-shim/tools/pac/lower-macho.py}
@@ -26,6 +27,7 @@ xcrun --sdk iphoneos clang -arch arm64e -mios-version-min=16.0 -isysroot "$(xcru
 	-framework Foundation -Wl,-not_for_dyld_shared_cache
 codesign -f -s - "$W/sbkeep.dylib"
 python3 "$LOWER" "$W/sbkeep.dylib"
+if [ "$1" = --build ]; then mkdir -p "$2"; cp "$W/sbkeep.dylib" "$2/sbkeep.dylib"; echo "== built into $2"; exit 0; fi
 echo "== built; installing on $1"
 ssh $PHONE 'cat > /usr/lib/sbkeep.dylib.new && chmod 755 /usr/lib/sbkeep.dylib.new && mv /usr/lib/sbkeep.dylib.new /usr/lib/sbkeep.dylib' < "$W/sbkeep.dylib"
 

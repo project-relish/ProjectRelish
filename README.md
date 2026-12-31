@@ -49,8 +49,13 @@ macOS on 12 GB phones), `-name vN`. The image goes to `../out` (or
 
 **External display (macOS):** `sh ../relish-userland/macos/dock/install-dockd.sh <host>` builds `dpaux` and installs
 `relish-dockd`, which docks and undocks by itself and writes the monitor's modes to `/var/local/dp/modes.txt`
-(see docs/gpu-memory-and-display.md). Since relish20 the monitor's own preferred mode and refresh are driven and the
-modes show in System Settings > Displays (built, not yet tested on a monitor).
+(see docs/gpu-memory-and-display.md). Since relish123 the monitor is a display of its own beside the phone's screen, as on any Mac:
+arrange, mirror, size and rate are in System Settings > Displays (tested on hotdogg with an Odyssey G9 at 3840x1080 at 120 Hz over a
+two-lane dock). `relish-screens phone off` (or `on`) switches the phone's screen off in macOS.
+
+**Speed on macOS:** `bash scripts/macos/move-prof.sh IP "what changed"` moves a window by itself and counts the frames that reach the
+phone's screen (45 s; about 63 a second with relish128). `build.sh` makes no image of a kernel with instructions the Snapdragon 855
+does not have (`scripts/check-cpu-insns.sh`).
 
 **Display refresh and speed checks (on the phone, no rebuild):** `sysctl kern.sweet_fb_refresh` says whether the
 display timer is locked to the panel (hotdogg: ~89.6 Hz) and why not; `sysctl kern.sweet_fb_relock=1` measures again,
@@ -105,7 +110,8 @@ HEIC pictures (not tested on a phone yet): `bash scripts/ios/heic-install.sh PHO
 graphics driver, helpers and your own IPA files come through it. It serves only your own builds. Without it everything works as before, with fastboot and the scripts.
 App icons that came out wrong: `bash scripts/ios/icons-fresh.sh PHONE_IP` makes iOS draw all of them anew; `icons-look.sh` records what the graphics driver draws them with. `notif-log.sh` records what iOS does when an app asks about notifications.
 **Sileo** is not installed by default: Relish app > Sileo and tweaks.
-iOS roots, also on Linux, on a partition or in a file: [docs/hfs-roots.md](docs/hfs-roots.md).
+iOS roots, also on Linux, on a partition or in a file: [docs/hfs-roots.md](docs/hfs-roots.md). The programs that only a Mac can build (graphics driver, helpers, the Relish app, sbkeep) are in this project's
+[releases](https://github.com/project-relish/ProjectRelish/releases); the Linux scripts download them by themselves.
 macOS: `bash scripts/macos/macos27-helpers-install.sh PHONE_IP` (Wi-Fi, sound, Bluetooth, brightness; `--build` only compiles, `--log` after a restart), `sh ../relish-userland/macos/dock/install-dockd.sh guacmac PHONE_IP` (monitors).
 
 Battery use with the display off: `bash scripts/ios/sleep-test.sh PHONE_IP` (relish95+), then unplug and lock the phone for 8 minutes; `--log` shows the result.

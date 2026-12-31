@@ -14,6 +14,7 @@
 #   ROOT_NAME=NAME      output DIR/NAME.{sparseimage,cdr,simg} (default ios27-root)
 #   EXTRAS_FW=DIR       the firmware tree instead of extras/fw (tools/hotdogg-extras.sh makes hotdogg's)
 #   USERLAND_OUT=DIR    the built userland (default userland/out beside tools/)
+#   NO_WIFI=1           do not stop when the phone's firmware is missing (scripts/ios/mkwlanfw.sh copies it from the phone)
 #   METAL_BUNDLE=DIR    the NativeAdrenoMetal.bundle build (default relish-gpu's out/m5-plugin-ios27)
 #   HANDMADE=TAR        a phone's by-hand state (var/..., System/...) laid over the image last
 #   FS=apfs             2026-12-07: a case-sensitive APFS container instead of HFS+ -> NAME.apfs (the bare container,
@@ -21,8 +22,8 @@
 #   ROOTFILE_MAP=MAP    2026-12-28: the root goes into a file on userdata (/data/apple/apple.img; MAP is its apple.img.map, sweet-rootfile/rootfile.sh):
 #                       the volume gets exactly the file's size, and NAME-userdata.simg is what fastboot writes to userdata, only inside that file.
 #                       With HFS+ (the default) build the boot image with -iosroot hfsfile; with FS=apfs as before
-# On Linux: needs python3, sudo and bsdtar (Debian: libarchive-tools), about 30 GB free beside the output, and the built programs from a Mac:
-#   USERLAND_OUT=DIR and METAL_BUNDLE=DIR. No driver and nothing is mounted.
+# On Linux: needs python3, sudo and bsdtar (Debian: libarchive-tools), about 30 GB free beside the output, and curl. The programs only a Mac can build are
+#   downloaded from our releases (scripts/fetch-prebuilt.sh), or USERLAND_OUT=DIR and METAL_BUNDLE=DIR name your own. No driver and nothing is mounted.
 #
 # Needs sudo (ownership). Writes nothing to the phone.
 set -euo pipefail
@@ -32,7 +33,11 @@ if [ "$(uname -s)" = Linux ]; then
 	export LC_ALL=C.UTF-8           # names in the tars are UTF-8
 	[ "${FS:-hfs}" = hfs ] || { echo "FS=apfs needs a Mac: Linux writes HFS+ only" >&2; exit 1; }
 	for t in bsdtar python3 sudo ssh-keygen; do command -v $t >/dev/null || { echo "install $t first (bsdtar is in libarchive-tools)" >&2; exit 1; }; done
-	[ -n "${USERLAND_OUT:-}" ] && [ -n "${METAL_BUNDLE:-}" ] || { echo "on Linux set USERLAND_OUT and METAL_BUNDLE: they are built on a Mac" >&2; exit 1; }
+	if [ -z "${USERLAND_OUT:-}" ] || [ -z "${METAL_BUNDLE:-}" ]; then	# they are built on a Mac: the released ones
+		pre=$(bash "$(cd "$(dirname "$0")" && pwd)/../fetch-prebuilt.sh") || exit 1
+		USERLAND_OUT=${USERLAND_OUT:-$pre/userland}; METAL_BUNDLE=${METAL_BUNDLE:-$pre/NativeAdrenoMetal.bundle}
+		echo "ready-made programs: $pre"
+	fi
 fi
 absolute() { case "$1" in /*) echo "$1" ;; *) echo "$PWD/$1" ;; esac; }
 for v in USERLAND_OUT METAL_BUNDLE EXTRAS_FW HANDMADE ROOTFILE_MAP; do [ -z "${!v:-}" ] || export $v="$(absolute "${!v}")"; done
@@ -40,6 +45,11 @@ TOOLS="$(cd "$(dirname "$0")" && pwd)"
 # Relish's layout: the userland sources and the PAC lowering are in the sibling repos (the old one: beside tools/)
 USRC=$TOOLS/../../../relish-userland/ios; [ -d "$USRC" ] || USRC=$TOOLS/../userland
 PAC=$TOOLS/../../../relish-shim/tools/pac; [ -d "$PAC" ] || PAC=$TOOLS/pac
+# the Relish app and sbkeep: a release has them; on a Mac they are built now when they are missing
+O=${USERLAND_OUT:-$USRC/out}
+if [ $LINUX = 0 ] && { [ ! -f "$O/Relish.app/Relish" ] || [ ! -f "$O/relish-settingsd" ] || [ ! -f "$O/sbkeep.dylib" ]; }; then
+	bash "$TOOLS/app-install.sh" --build "$O"; bash "$TOOLS/sbkeep-install.sh" --build "$O"
+fi
 cd "${IOS27_RESEARCH:-$TOOLS/../research/ios27.2}"
 NAME=${ROOT_NAME:-ios27-root}
 # OUT_DIR=DIR (2026-12-07): put the images (sparseimage, .cdr / .apfs) there instead of next to the tars, e.g. on
@@ -53,6 +63,38 @@ if [ -n "${ROOTFILE_MAP:-}" ]; then	# as large as the file on the phone
 	size=$(python3 -c "import struct,sys; h = open(sys.argv[1], 'rb').read(64); assert h[:8] == b'SWRFEXT1', 'not a root file map'; print(struct.unpack_from('<Q', h, 32)[0])" "$ROOTFILE_MAP")
 	echo "root file: $((size >> 20)) MiB"
 	[ $LINUX = 1 ] || size=$((size / 512))b
+fi
+# The phone's own firmware: without it the root has no Wi-Fi, and nobody can hand it out. Asked before anything long starts (NO_WIFI=1: go on without asking).
+fw_missing=()
+for f in modem/modem.mdt modem/modem.b00 modem/wlanmdsp.mbn rmtfs/modemst1.img rmtfs/modemst2.img rmtfs/fsg.img; do
+	[ -s "${EXTRAS_FW:-$PWD/extras/fw}/$f" ] || fw_missing+=("$f")
+done
+if [ ${#fw_missing[@]} -gt 0 ]; then
+	cat >&2 <<TXT
+
+*** NO WI-FI: this phone's firmware is missing in ${EXTRAS_FW:-$PWD/extras/fw}
+    missing: ${fw_missing[*]}
+    It is Qualcomm's and OnePlus's, so it is in no download: it is copied from your own phone.
+    Start Android on the phone (rooted, USB debugging on), connect it by USB, and in another terminal:
+        ${EXTRAS_FW:+EXTRAS_FW='$EXTRAS_FW' }${IOS27_RESEARCH:+IOS27_RESEARCH='$PWD' }bash '$TOOLS/mkwlanfw.sh'
+    Use only the files of the phone this root is for. More: docs/hfs-roots.md
+TXT
+	if [ -n "${NO_WIFI:-}" ]; then echo "    NO_WIFI is set: going on without Wi-Fi" >&2
+	elif ! { exec 3</dev/tty; } 2>/dev/null; then echo "    Nobody to ask here: stopped. NO_WIFI=1 goes on without Wi-Fi." >&2; exit 1
+	else
+		while :; do
+			printf '\n[r] look again   [c] continue without Wi-Fi   [q] quit: ' >&2
+			IFS= read -r a <&3 || a=q
+			case "$a" in
+			r | R)	left=(); for f in "${fw_missing[@]}"; do [ -s "${EXTRAS_FW:-$PWD/extras/fw}/$f" ] || left+=("$f"); done
+				[ ${#left[@]} -gt 0 ] || { echo "found: going on with Wi-Fi" >&2; break; }
+				echo "still missing: ${left[*]}" >&2 ;;
+			c | C)	echo "going on WITHOUT Wi-Fi" >&2; break ;;
+			q | Q)	echo "stopped, nothing built" >&2; exit 1 ;;
+			esac
+		done
+		exec 3<&-
+	fi
 fi
 R=/tmp/ios27-root
 for f in os-root.tar systemos-cryptex.tar appos-cryptex.tar overlay/os-root-lowered.tar \
@@ -421,6 +463,34 @@ for t in spinwatch tsample ptop oslog mgtool perfstate torchd; do
 done
 [ -f "$U/spinwatch" ] && jobs+=(spinwatch)
 [ -f "$U/torchd" ] && jobs+=(torchd)	# the flashlight
+# The Relish app (settings, speed, resolution, apps from IPA files, updates) with its root half; iOS lists what is in /Applications at the first start.
+if [ -f "$U/Relish.app/Relish" ] && [ -f "$U/relish-settingsd" ]; then
+	sudo mkdir -p "$R/Applications" "$R/usr/lib"
+	sudo cp -R "$U/Relish.app" "$R/Applications/"; sudo chown -R 0:0 "$R/Applications/Relish.app"
+	sudo find "$R/Applications/Relish.app" -type d -exec chmod 0755 {} \;
+	sudo find "$R/Applications/Relish.app" -type f -exec chmod 0644 {} \;
+	sudo chmod 0755 "$R/Applications/Relish.app/Relish"
+	for t in relish-settingsd relish-ipa relish-clean relish-update relish-tweaks lsreg mgq panelbright; do
+		sudo install -o 0 -g 0 -m 0755 "$U/$t" "$R/private/var/local/bin/$t"
+	done
+	sudo install -o 0 -g 0 -m 0755 "$U/libsweet-tweaks.dylib" "$R/usr/lib/libsweet-tweaks.dylib"	# loads nothing until tweaks are turned on
+	jobs+=(settingsd)
+	echo "Relish app: installed; its helper starts with the phone"
+else
+	echo "WARNING: no Relish app in $U (scripts/ios/app-install.sh --build DIR): the root is without it" >&2
+fi
+# The Home Screen that stays built (sbkeep.m): the library, and SpringBoard told to load it. Never the one without the other.
+if [ -f "$U/sbkeep.dylib" ]; then
+	SBX="$R/System/Library/CoreServices/SpringBoard.app/SpringBoard"
+	sudo python3 "$TOOLS/sbkeep-springboard.py" "$SBX" /tmp/ios27-SpringBoard.new
+	sudo install -o 0 -g 0 -m 0755 "$U/sbkeep.dylib" "$R/usr/lib/sbkeep.dylib"
+	sudo sh -c 'cat /tmp/ios27-SpringBoard.new > "$1"' _ "$SBX"	# keeps owner, mode, hard links
+	sudo rm -f /tmp/ios27-SpringBoard.new
+	sudo install -o 0 -g 0 -m 0666 /dev/null "$R/private/var/local/gl.log"
+	echo "sbkeep: installed, SpringBoard loads it"
+else
+	echo "WARNING: no sbkeep.dylib in $U (scripts/ios/sbkeep-install.sh --build DIR): Home Screen swipes will stutter" >&2
+fi
 # MobileGestalt answers (Bluetooth's WifiVendor, cellular, haptics, @2x layout): the cache only exists after the first
 # boot, so a boot job applies them whenever the cache is new (userland/jb/sweet-mgfix.sh).
 [ -f "$U/mgtool" ] || { echo "ERROR: no userland/out/mgtool: Bluetooth and cellular need it" >&2; exit 1; }
@@ -486,6 +556,10 @@ J['torchd'] = ('/System/Library/LaunchDaemons/com.relish.torchd.plist', {
     'Label': 'com.relish.torchd', 'ProgramArguments': ['/var/local/bin/torchd', 'serve'], 'RunAtLoad': True,
     'KeepAlive': True, 'ThrottleInterval': 10, 'POSIXSpawnType': 'Interactive',
     'StandardOutPath': '/var/local/torchd.out', 'StandardErrorPath': '/var/local/torchd.out'})
+J['settingsd'] = ('/System/Library/LaunchDaemons/org.relish.settingsd.plist', {
+    'Label': 'org.relish.settingsd', 'ProgramArguments': ['/var/local/bin/relish-settingsd', 'serve'], 'RunAtLoad': True,
+    'KeepAlive': True, 'ThrottleInterval': 10, 'POSIXSpawnType': 'Interactive',
+    'StandardOutPath': '/var/local/relish-settingsd.out', 'StandardErrorPath': '/var/local/relish-settingsd.out'})
 J['mgfix'] = ('/System/Library/LaunchDaemons/com.sweet.mgfix.plist', {
     'Label': 'com.sweet.mgfix', 'ProgramArguments': ['/var/local/bin/sweet-mgfix'], 'RunAtLoad': True,
     'KeepAlive': False, 'POSIXSpawnType': 'Interactive',

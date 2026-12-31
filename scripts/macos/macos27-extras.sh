@@ -71,9 +71,10 @@ sudo chown 0:0 "$R/private/var/db/.AppleSetupDone"
 # 2026-12-08: Security.framework code-signature checks off (the lowering breaks Apple's CMS signatures; authd then
 # refused SecurityAgent: "responder does not satisfy the required code identity", loginwindow looped on the Apple
 # logo) plus the LaunchServices LinkBinding fix: the 7 Pro's patched dyld subcache .01 (tools/patch-macos27-codesign-*)
-DSC01=${DSC01:-$REPO/../../../ios-sweet-latest/outputs/dsc.01.ls-linkbinding}
-DSC01_SHA=418833088b0091f5945d54aadd35222eba7b9c10b564a3d65dde4ea7f888641c
-DSC01_BASE="76860d29a3bf679b9015909d588ee6906bb100525c9992d3ddd53bbc8ee38af7 058aca5b552180f523016110f8b178e0e71f7baaf400bab15bcf510ac0227eec"
+DSC01=${DSC01:-$REPO/../../../ios-sweet-latest/outputs/dsc.01.ls-linkbinding-cbz}
+# 2026-12-30: -cbz is that file with patch-macos27-codesign-cbz.py over it (securityd died of the wrong jump, login went back to the login window)
+DSC01_SHA=433f6ff7a5e33c6bb20d9447404459ec8899d87e21e855657ed896e6cfb85d72
+DSC01_BASE="76860d29a3bf679b9015909d588ee6906bb100525c9992d3ddd53bbc8ee38af7 058aca5b552180f523016110f8b178e0e71f7baaf400bab15bcf510ac0227eec 418833088b0091f5945d54aadd35222eba7b9c10b564a3d65dde4ea7f888641c"
 [ "$(shasum -a 256 "$DSC01" | cut -d' ' -f1)" = "$DSC01_SHA" ] || { echo "missing or wrong $DSC01" >&2; exit 1; }
 for d in "$R/System/Volumes/Preboot/Cryptexes/OS/System/Library/dyld" "$R/System/Library/dyld" "$R/System/Cryptexes/OS/System/Library/dyld"; do
 	f="$d/dyld_shared_cache_arm64e.01"
@@ -145,6 +146,7 @@ sudo install -m 0755 "$REPO/userland/macos/sweet-diag.sh" "$L/bin/sweet-diag.sh"
 # 2026-12-11: dpaux + relish-dockd (userland/macos/dock): dock and undock by themselves when a monitor comes and goes
 if [ -f "$U/dpaux" ]; then
 	sudo install -o 0 -g 0 -m 0755 "$U/dpaux" "$L/bin/dpaux"
+	[ ! -f "$U/relish-screens" ] || sudo install -o 0 -g 0 -m 0755 "$U/relish-screens" "$L/bin/relish-screens"
 	sudo install -o 0 -g 0 -m 0755 "$REPO/userland/macos/dock/relish-dockd.sh" "$L/bin/relish-dockd.sh"
 	sudo install -o 0 -g 0 -m 0644 "$REPO/userland/macos/dock/com.relish.dockd.plist" "$R/Library/LaunchDaemons/com.relish.dockd.plist"
 	sudo install -d -o 0 -g 0 -m 0755 "$L/dp"

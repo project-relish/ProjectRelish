@@ -24,14 +24,15 @@ from pathlib import Path
 CACHE_MAGIC = b"dyld_v1  arm64e"
 CACHE_BASE = 0x180400000
 LOWERED_ORIGINAL_SHA256 = "76860d29a3bf679b9015909d588ee6906bb100525c9992d3ddd53bbc8ee38af7"
-PATCHED_SHA256 = "058aca5b552180f523016110f8b178e0e71f7baaf400bab15bcf510ac0227eec"
+PATCHED_SHA256 = "6c84d951b465220b103bc052030ec7b450a42f203cee3f7ad8a8903493efefd5"
 CODEDIRECTORY_MAGIC = 0xFADE0C02
 SUPERBLOB_MAGIC = 0xFADE0CC0
 HASHES = {1: "sha1", 2: "sha256", 3: "sha256", 4: "sha384"}
 
 SUCCESS = bytes.fromhex("00008052c0035fd6")  # mov w0, #0; ret
 # WithErrors APIs take CFErrorRef * in x3. Null-check, clear, then succeed.
-SUCCESS_CLEAR_X3 = bytes.fromhex("430040b47f0000f900008052c0035fd6")
+# 2026-12-30: "cbz x3, #8" is 430000b4; 430040b4, as it was, jumps 512 KB (securityd died of it, see patch-macos27-codesign-cbz.py)
+SUCCESS_CLEAR_X3 = bytes.fromhex("430000b47f0000f900008052c0035fd6")
 
 # Exact lowered-original instruction bytes from the 26B123 .01 subcache.
 # This list intentionally contains only the six requested public functions.

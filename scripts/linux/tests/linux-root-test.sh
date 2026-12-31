@@ -7,16 +7,17 @@ S=${SCRIPTS:-$(cd "$(dirname "$0")/../../ios" && pwd)}
 T=$(mktemp -d /tmp/linuxroot.XXXXXX); P=$T/top/ProjectRelish/scripts/ios
 mkdir -p "$P/ios27root" "$T/top/relish-userland/ios/jb" "$T/top/relish-userland/ios/adsp" "$T/top/relish-shim/tools/pac" "$T/res/extras" "$T/res/overlay" "$T/e"
 cp "$S"/{mkios27root-mac.sh,rootfile-simg.py,hfs2simg.py,mkhfs.py} "$P/"
-for f in launchd-fips-noverify patch-bluetool27-profile patch-powerd-battauth patch-bui-battauth patch-wifid-ajrssi; do echo 'import shutil,sys; shutil.copyfile(sys.argv[1],sys.argv[2])' > "$P/$f.py"; done
+for f in launchd-fips-noverify patch-bluetool27-profile patch-powerd-battauth patch-bui-battauth patch-wifid-ajrssi sbkeep-springboard; do echo 'import shutil,sys; shutil.copyfile(sys.argv[1],sys.argv[2])' > "$P/$f.py"; done
 echo 'print("tb24: stand-in")' > "$P/tb24-patch.py"
 for f in com.apple.purplebuddy.plist com.apple.purplebuddy.notbackedup.plist com.apple.backboardd.plist .GlobalPreferences.plist preferences.plist NativeAdrenoMetal.primelist; do echo x > "$P/ios27root/$f"; done
 echo '#!/bin/zsh' > "$T/top/relish-userland/ios/jb/sweet-mgfix.sh"; echo x > "$T/top/relish-userland/ios/adsp/adspd.boot"
 mkdir -p "$T/out/HakiosAudio.driver" "$T/NativeAdrenoMetal.bundle"
-for f in wland netsvc sweet-displayd rebootbl sweet-gnssfeed btbridge mgtool spinwatch oslog adspd tfa; do echo $f > "$T/out/$f"; done
+for f in wland netsvc sweet-displayd rebootbl sweet-gnssfeed btbridge mgtool spinwatch oslog adspd tfa relish-settingsd relish-ipa relish-clean relish-update relish-tweaks lsreg mgq panelbright libsweet-tweaks.dylib sbkeep.dylib; do echo $f > "$T/out/$f"; done
+mkdir -p "$T/out/Relish.app/_CodeSignature"; for f in Relish Info.plist _CodeSignature/CodeResources; do echo $f > "$T/out/Relish.app/$f"; done
 for f in NativeAdrenoMetal librelish_nmb.dylib libvulkan_freedreno.dylib relish-air-warm; do echo $f > "$T/NativeAdrenoMetal.bundle/$f"; done	# old and new bundles
 echo > "$T/top/relish-shim/tools/pac/lower-macho.py"
-O=$T/os; mkdir -p "$O"/{private/var/staged_system_apps/Safari.app,Applications/Café.app,sbin,usr/sbin,bin,System/Library/{CoreServices/powerd.bundle,PreferenceBundles/BatteryUsageUI.bundle,xpc,Extensions}}; ln -s private/var "$O/var"
-for f in sbin/launchd usr/sbin/BlueTool usr/sbin/wifid System/Library/CoreServices/powerd.bundle/powerd System/Library/PreferenceBundles/BatteryUsageUI.bundle/BatteryUsageUI private/var/staged_system_apps/Safari.app/Safari Applications/Café.app/ü; do
+O=$T/os; mkdir -p "$O"/{private/var/staged_system_apps/Safari.app,Applications/Café.app,sbin,usr/sbin,bin,System/Library/{CoreServices/{powerd.bundle,SpringBoard.app},PreferenceBundles/BatteryUsageUI.bundle,xpc,Extensions}}; ln -s private/var "$O/var"
+for f in sbin/launchd usr/sbin/BlueTool usr/sbin/wifid System/Library/CoreServices/powerd.bundle/powerd System/Library/CoreServices/SpringBoard.app/SpringBoard System/Library/PreferenceBundles/BatteryUsageUI.bundle/BatteryUsageUI private/var/staged_system_apps/Safari.app/Safari Applications/Café.app/ü; do
 	head -c 70000 /dev/urandom > "$O/$f"; chmod 755 "$O/$f"; done
 python3 -c "import plistlib,sys;plistlib.dump({'LaunchDaemons':{'/x':{'Label':'com.apple.backboardd'},'/y':{'Label':'com.apple.fairplayd.H2'}}},open(sys.argv[1],'wb'),fmt=plistlib.FMT_BINARY)" "$O/System/Library/xpc/launchd.plist"
 Y=$T/sys; mkdir -p "$Y/System/Library/Caches/com.apple.dyld" "$Y/usr/lib"
@@ -35,7 +36,7 @@ for k, p in zip([n // 5] * 4 + [n - 4 * (n // 5)], (100000, 3000, 124000, 30000,
 open(sys.argv[1] + '/apple.img.map', 'wb').write(struct.pack('<8sIIIIIIQQQQ', b'SWRFEXT1', 1, 64, 64 + 24 * 5, 5, 4096, 0, n * 4096, 0, ub, 0) + b''.join(struct.pack('<QQQ', *x) for x in e))
 PY
 cd "$T/top/ProjectRelish"
-export IOS27_RESEARCH=$T/res OUT_DIR=$T/img USERLAND_OUT=$T/out METAL_BUNDLE=$T/NativeAdrenoMetal.bundle
+export NO_WIFI=1 IOS27_RESEARCH=$T/res OUT_DIR=$T/img USERLAND_OUT=$T/out METAL_BUNDLE=$T/NativeAdrenoMetal.bundle
 mkdir "$T/res/extras/ssh_host_keys"; for f in ssh_host_rsa_key ssh_host_rsa_key.pub; do echo k > "$T/res/extras/ssh_host_keys/$f"; done
 echo "== a root for a partition"; ROOT_NAME=part bash scripts/ios/mkios27root-mac.sh 300m > "$T/part.log" 2>&1 || { tail -30 "$T/part.log"; exit 1; }
 echo "== a root for a file on userdata"; ROOT_NAME=file ROOTFILE_MAP=$T/apple.img.map bash scripts/ios/mkios27root-mac.sh > "$T/file.log" 2>&1 || { tail -30 "$T/file.log"; exit 1; }

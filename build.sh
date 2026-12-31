@@ -107,6 +107,7 @@ macos_kernel() {
 		K=$obj/DEVELOPMENT_ARM64_SWEET/kernel.development.sweet
 		KS=$obj/DEVELOPMENT_ARM64_SWEET/mach.development.sweet
 		[ -f "$K" ] || die "no kernel: see $BUILD/xnu-macos27-build.log"
+		sh "$here/scripts/check-cpu-insns.sh" "$K.unstripped" || die "the macOS kernel would stop this phone: no image made"
 		[ -f "$KS" ] || KS=$K
 	fi
 	# plain arm64 only: the Kryo 485 has no pointer authentication, an arm64e kernel faults on its first PAC instruction
@@ -197,6 +198,7 @@ ios_kernel() {
 			2>&1 | tee "$BUILD/xnu-ios27-build.log"
 		IK=$obj/DEVELOPMENT_ARM64_SWEET/mach.development.sweet
 		[ -f "$IK" ] || die "no iOS kernel: see $BUILD/xnu-ios27-build.log"
+		sh "$here/scripts/check-cpu-insns.sh" "$IK.unstripped" || die "the iOS kernel would stop this phone: no image made"
 	fi
 	shasum -a 256 "$IK"
 }

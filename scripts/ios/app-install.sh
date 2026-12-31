@@ -1,6 +1,6 @@
 #!/bin/bash
 # The Relish app (relish-userland/ios/settings): apps from IPA files, resolution, refresh rate, speed and battery settings on the Home Screen. On the Mac:
-#   bash scripts/ios/app-install.sh --build            only see that it compiles; no phone needed
+#   bash scripts/ios/app-install.sh --build [FOLDER]   only see that it compiles, or build into FOLDER (for a root or a release); no phone needed
 #   bash scripts/ios/app-install.sh PHONE_IP           build and install; the app works from the next restart on (needs relish96)
 #   bash scripts/ios/app-install.sh PHONE_IP --register   the app is not on the Home Screen: check it, tell iOS about it, respring
 #   bash scripts/ios/app-install.sh PHONE_IP --log     what its helper did
@@ -71,7 +71,12 @@ cc -fobjc-arc -o "$W/lsreg" "$U/flame/lsreg.m" -framework Foundation -framework 
 cc -o "$W/mgq" "$U/jb/mgq.c" -framework CoreFoundation -lMobileGestalt
 codesign -f -s - "$W/relish-clean" "$W/relish-settingsd" "$W/relish-ipa" "$W/relish-update" "$W/relish-tweaks" "$W/libsweet-tweaks.dylib" "$W/mgq" "$W/panelbright" "$W/rebootbl" "$W/mgtool"
 codesign -f -s - --entitlements "$U/flame/lsreg-ents.plist" "$W/lsreg"
-[ "$ip" != --build ] || { echo "BUILD OK (nothing was installed)"; exit 0; }
+if [ "$ip" = --build ]; then
+	[ -n "${2:-}" ] || { echo "BUILD OK (nothing was installed)"; exit 0; }
+	mkdir -p "$2"; rm -rf "$2/Relish.app"; cp -R "$A" "$2/"
+	for f in relish-settingsd relish-ipa relish-clean relish-update relish-tweaks lsreg mgq panelbright libsweet-tweaks.dylib; do cp "$W/$f" "$2/$f"; done
+	echo "== built into $2"; exit 0
+fi
 
 echo "== copy"
 B=/var/local/bin

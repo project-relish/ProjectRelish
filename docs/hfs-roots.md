@@ -12,16 +12,19 @@ iOS's own app installer wants APFS, so with HFS+ apps are in `/Applications`, wh
 
 ## Steps (Mac or Linux)
 
-Linux needs `bash python3 sudo ssh-keygen`, bsdtar (`libarchive-tools`), [ipsw](https://github.com/blacktop/ipsw), and something that reads APFS: the kernel module
+Linux needs `bash python3 sudo ssh-keygen curl`, bsdtar (`libarchive-tools`), [ipsw](https://github.com/blacktop/ipsw), and something that reads APFS: the kernel module
 linux-apfs-rw, or apfs-fuse. About 70 GB free. Nothing is mounted for writing: `scripts/ios/mkhfs.py` writes the volume itself. In the ProjectRelish folder:
 
 1. `bash scripts/ios/ios27-source-tars.sh`: downloads iOS 27.2 from Apple and unpacks it into tars.
 2. `bash scripts/ios/ios27-overlays.sh`: the programs and shared caches without pointer authentication.
-3. The root. On Linux also set `USERLAND_OUT=` and `METAL_BUNDLE=`: relish-userland's `ios/out` and relish-gpu's `NativeAdrenoMetal.bundle`, both built on a Mac (they need Apple's SDK).
+3. Your phone's own firmware (Wi-Fi, sound, Bluetooth, graphics): Android on the phone, rooted, USB debugging on, connected by USB: `bash scripts/ios/mkwlanfw.sh` (needs adb). It is Qualcomm's
+   and OnePlus's and holds the phone's IMEI, so everybody copies their own; never share it. Without it step 4 stops and asks: look again, continue without Wi-Fi, or quit.
+4. The root. The graphics driver, the helper programs, the Relish app and sbkeep (the smooth Home Screen) need Apple's SDK to build, so on Linux the script downloads ours, ready made, from this project's releases and checks them
+   (`scripts/fetch-prebuilt.sh`; `scripts/prebuilt.conf` says which). `USERLAND_OUT=` (relish-userland's `ios/out`) and `METAL_BUNDLE=` (relish-gpu's `NativeAdrenoMetal.bundle`) name your own from a Mac instead.
    - partition: `bash scripts/ios/mkios27root-mac.sh 30g`, then `fastboot flash ios27 ios27-root.simg`
    - file: make `/data/apple/apple.img` and its map once on the phone (`scripts/ios/sweet-rootfile/README.md`), then
      `ROOTFILE_MAP=apple.img.map bash scripts/ios/mkios27root-mac.sh`, then `fastboot flash userdata ios27-root-userdata.simg`. That writes only inside the file; Android's data stays.
-4. The boot image: `./build.sh -device NAME -os iOS,Android -bootonly -iosroot hfsfile` (or `partition`), with `IOS_MAP` in `local.conf` for a file.
+5. The boot image: `./build.sh -device NAME -os iOS,Android -bootonly -iosroot hfsfile` (or `partition`), with `IOS_MAP` in `local.conf` for a file.
 
 Whenever `apple.img` is made anew or grown its map changes: build both images again.
 
