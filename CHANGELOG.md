@@ -1,5 +1,78 @@
 # Changelog
 
+## 2026-12-31 (testing): the fingerprint sensor, steps 1 and 2
+- **Step 1 works on the 7T Pro 5G**: TrustZone loads the sensor's program for iOS and ends it again.
+- **Step 2 works on the 7T Pro 5G**: `relish-fpd` runs the phone's own Android fingerprint library in iOS, with the sensor's power, reset and interrupt and the file service its TrustZone program needs. `scripts/ios/fp-start.sh PHONE_IP` puts it on the phone, starts the sensor and shows what it says; no restart between two runs. The sensor answers (chip 0x1211, 182 x 132 pixels) and takes the factory's calibration.
+- **relish136, not tried on a phone yet: light and adding a finger.** `kern.sweet_fp`: a ring where the sensor is, and a finger there gets a bright spot and the panel's high brightness while the rest of the picture stays as bright as it was.
+  `fp-start.sh PHONE_IP add` adds a finger and looks for it again. iOS itself does not use it yet.
+- **relish142, works on the 7T Pro 5G (2027-01-01): the lock screen wallpaper's top is no longer too bright.** The wallpaper draws its back sheets with colour but no opacity, tells CoreAnimation that the picture is not premultiplied,
+  and is shown twice: behind the clock, and in front of it where it is opaque. That "straight alpha" mark is kept by the kernel for each surface (`IOSurfaceSetBulkAttachments2`), and `SweetSurface.cpp` threw it away, so the back sheets
+  were added a second time on top of themselves (about 2.5 times too bright, edges white). The alpha mode is stored now; the other values of that call (colour space, clean aperture) are still ignored.
+- **relish142 + boot menu relish6, works on the 7T Pro 5G (2027-01-01): the phone's own model and serial number in iOS** (Settings > General > About, and every program that asks): `mkadt.py --model HD1925`, and the boot menu copies the serial from the
+  OnePlus bootloader's command line at every start, so it is in no file (from boot menu relish7 in capitals). The internal name stays iPhone15,2. iOS on the 7T Pro 5G only.
+- **relish141 + slpid: fewer wakes in a pocket** (double tap, the dark and raise to wake work on the 7T Pro 5G, 2027-01-01)**.** Tap to wake needs two short taps near each other (`kern.sweet_tap_wake`: 2, 1 or 0). Raise to wake needs
+  a little more of a turn and a pose held still a little longer (27 degrees, 0.2 s; 25 and 0.14 was too easy, 35 and 0.35 too hard; `/var/local/raise.conf`, "TURN HOLD STILL", changes it at once). Neither wakes the phone while it is dark around it (under half a lux;
+  `kern.sweet_wake_dark`, tenths of a lux, 0 turns that off); the power button always does.
+- **sbkeep: the Home Screen's icons no longer move with the phone**, only the wallpaper does (works on the 7T Pro 5G, 2027-01-01; `touch /var/local/icon-motion` and a respring bring it back).
+- **slpid: steadier parallax** (the icons still moved too much for the user, so see above): the attitude that iOS's parallax follows leaves out the sensors' noise and the hand's tremor
+  (`fus_steady`; `fusion-test.c`: 6.6 degrees of movement a second in the hand become 0.1), without delay in a real turn.
+- **relish140: Touch ID in apps** (locked notes, locked apps, passwords; `touchid-install.sh PHONE_IP`): Apple's `coreauthd` takes the sensor under the
+  screen as its Touch ID device (`ios/settings/touchid.m`), `relish-fpd` shows the ring and looks, and the kernel's credential manager (`SweetACM.cpp`) notes the finger for that one request
+  (`kern.sweet_acm_match`, root only) and names "a finger or the passcode" as what the owner must give. Without a finger all is as before.
+- **relish139: a fingerprint in a bubble of Liquid Glass instead of the plain ring.** SpringBoard draws it (`ios/jb/sbglass.m`, in sbkeep.dylib) with
+  iOS's own glass and symbol, on the lock screen and over Settings; the kernel keeps only the light (`kern.sweet_fp = "arm X Y R RRGGBB bare"`).
+- **iOS's own "Touch ID & Passcode" in Settings works** (2027-01-01): Settings makes Apple's Touch ID page where it made the plain Passcode one, and there the sensor is BiometricKit's Touch ID
+  device (`ios/settings/touchdev.m`). Apple's page then lists, renames and removes the fingers and adds new ones. `prefs-install.sh PHONE_IP --undo` takes it back.
+  A first try told all of iOS that it has Touch ID: the screen stayed black, because SpringBoard asks Apple's Touch ID service at each wake and waits for ever. SpringBoard itself no longer waits for either service (`sbfinger.m`). Only Settings is told now.
+  Adding a finger on Apple's screens works (2027-01-01, 15:40).
+- The bubble on the lock screen is the flashlight's and the camera's own button now (`CSProminentButtonControl`, with their glass and its luminance). The bubble itself works on the 7T Pro 5G (2027-01-01).
+- **Adding a finger on Apple's own Touch ID screens, not tried on a phone yet** (`ios/settings/enroll.m`, in Settings and the Relish app): the lines that fill, "Adjust Your Grip" and the rest are
+  Apple's, fed by relish-fpd; "Home button" in Apple's words becomes "fingerprint". Our plain screen comes only if Apple's is not as expected.
+- **Fingerprints in iOS's own Settings, not tried on a phone yet** (no new kernel): a section on Settings > Passcode with the switch, the fingers and
+  "Add a Fingerprint" (`ios/settings/prefs.m`, `scripts/ios/prefs-install.sh PHONE_IP`, also part of `finger-install.sh`). That page has asked for the passcode already.
+- **relish138 works on the 7T Pro 5G (2027-01-01, 15:07): unlocking with a finger; a wrong finger was refused.** `scripts/ios/finger-install.sh PHONE_IP`: `relish-fpd` starts with the phone and shows the
+  ring on the lock screen (not over the passcode keypad or the camera); a finger it knows unlocks the kernel's passcode store (`kern.sweet_passcode_finger`),
+  and SpringBoard opens its own Touch ID way (`sbfinger.m`, in sbkeep.dylib). The passcode comes first after a start and after five wrong fingers.
+  Relish > Fingerprint adds and removes fingers, after the passcode. New touches within 300 pixels of the ring's middle no longer reach iOS while it waits
+  (a long press there opened the wallpaper picker).
+- **relish137 works on the 7T Pro 5G**: the ring, the light (ready 90 ms after the touch) and the pictures; no finger was added (6 of 32 pictures taken, then refused as poor or repeated). The light was 292 pixels too low: at 2436 a finger is added in 18 touches and found again in 10 of 10, also after the sensor's program was started anew. Another finger was refused at the lock screen (relish138). The gatekeeper, whose signature the sensor wants before it adds a finger, reaches the flash's protected memory (RPMB); without it, it refused on relish136. `fp-start.sh PHONE_IP add` now shows the ring and the light first, before anything that can fail.
+- Calls into TrustZone have their own lock and may be preempted: a long one no longer holds up the Wi-Fi driver.
+- `relish-userland/ios/fp`: programs in TrustZone from iOS (load, talk to, end), over `/dev/pmem`. `scripts/ios/fp-probe.sh PHONE_IP` loads the sensor's own from your firmware backup and ends it again. What is known and the plan: docs/fingerprint.md.
+
+## 2026-12-31 (testing): relish135: iOS 27.3.1 on the 7T Pro 5G: the screen works
+- **iOS 27.3.1 ran with a black screen after the update**: its IOMobileFramebuffer hands the kernel 0x830 bytes for a frame, 27.2's 0x6e0, with everything the display needs 0x40 and 0x60 further on. The kernel read every frame as having no layers. It knows both
+  now, and for a length it has never seen it looks for the frame's number and goes on from there. `ios-patch-check.py` checks this length, which it did not before.
+- **iOS's own apps showed as "to be downloaded" after the update**: iOS's SystemAppMigrator looks for them where a restore stages them, ours are in /Applications, and it put an empty stand-in over each. `scripts/ios/apps-back.py PHONE_IP` takes the stand-ins away and
+  registers the real ones; what the apps keep is not touched (works on the 7T Pro 5G).
+  **The next update does both by itself**: `ios-update.py` puts SystemAppMigrator and BuddyMigrator (which opens Setup again) aside on the phone before the restart and never sends them; tested on made-up files only.
+- **Battery Health stayed empty**: the file with powerlogd's state was gone after the update and `perfstate` could only change it, not make it. It makes it now (`scripts/ios/battery-health.sh PHONE_IP`); on the 7T Pro 5G the page finds the state and builds its entries again, by its own log.
+- App Store and Siri work on 27.3.1 with the signer as it was. The App Store's first page failed once: Apple answered 429 (too many requests) four times in a row, ten minutes later not. `signd-install.sh PHONE_IP --look` shows the signer's log and changes nothing.
+- After a change of version iOS also opens its Setup Assistant again; `scripts/ios/setup-done.sh PHONE_IP` says what iOS noted for it and marks it done. `scripts/ios/ui-look.sh PHONE_IP` collects what there is to know when iOS runs and the screen is black.
+
+## 2026-12-31 (testing): relish134: updating iOS with apps and data kept (27.2 over itself works on the 7T Pro 5G)
+- **`scripts/ios/ios-update.py PHONE_IP NEW`**: compares the version on the phone, the new one and the phone itself file by file. Only files that differ are sent, while iOS runs, and checked there (`relish-osupdate`); nothing in use is touched, `/private/var` never.
+  Our patches are made again on the new files, our boot jobs are merged into the new `launchd.plist`, what we or the user added stays, what was taken off stays off; anything both sides changed is a conflict and stops it before anything is sent. `--look` only says what would happen.
+- **Update iOS in Relish Recovery** puts them in place by renaming only; the old files stay until `relish-osupdate finish`, and "Undo the update" brings them back. A phone that stops in the middle goes back into recovery by itself and finishes; an error puts everything back.
+- Tests: `relish-userland/recovery/tests/update-test.py` runs all of it on made-up files, with the power cut after every single step in both directions.
+- On the 7T Pro 5G (17:40): 27.2 over itself, 3328 files (1.5 GB) sent over Wi-Fi, 11605 changes made in recovery, iOS started; then undone again, iOS started; `kern.sweet_next_start=1` goes straight to recovery.
+- Recovery on the 7T Pro 5G (relish133): touch, keys, iOS's own `fsck_apfs` from the RAM disk (no fault), restart into iOS: all work.
+
+## 2026-12-31 (testing): iOS 27.3.1 checked; the Linux way made straight (issue 2)
+- **iOS 27.3.1 (24C101)**: of everything we change, two things did not fit, both done now, not tried on a phone: `patch-powerd-battauth.py` (the same test in powerd, laid out differently) and the kernel's place for CommCenter without a baseband
+  (`sweet_abp.c` knows several iOS versions now and still touches nothing it does not recognise). No new system calls.
+- `mkios27root-mac.sh` looked in `scripts/research/ios27.2` by default; it is `research/ios27.2` now, as in the other scripts. `build.sh` finds the graphics firmware where `mkwlanfw.sh` puts it, and Apple's device tree where `ios27-source-tars.sh` now puts it.
+- `sweet-log-pull.sh` gets the last start's kernel log from LineageOS and crDroid too (root over adb). docs/hfs-roots.md: `local.conf` for Linux, Android belongs in slot A on the 7 Pro, `fastboot -S 512M`, what to do at an Apple logo that stays.
+
+## 2026-12-31 (testing): relish133: Relish Recovery, first version (starts on the 7T Pro 5G); checking a new iOS before installing it
+- **Recovery in the boot menu**: iOS's kernel starts from a small RAM disk with one program of our own (`relish-userland/recovery`, nothing of Apple's in it) instead of iOS's root. It shows which iOS is on the phone and how full its disk is, checks the disk
+  (iOS's own `fsck`, looking only, then every file is read once), shows the log from before this start, restarts and powers off. By touch or with the keys. HFS+ and APFS, both phones. It changes nothing on iOS's disk, except that an HFS+ journal left open
+  is carried out, as at any start. It is not kept as the menu's choice; `ksysctl kern.sweet_next_start=1` in iOS goes there at the next start, once. The boot image grows by about 35 KB. Needs the new boot menu (`shim-...-relish5`).
+- On the 7T Pro 5G (relish133, 16:20): starts, opens the APFS root, 437293 files, 38.1 GB read. App launch snapshots (`.ktx`) gave error 22: iOS stores them compressed, which this kernel cannot unpack; relish134's check counts those by themselves instead of calling them faults.
+- The boot menu's selection is the website's green.
+- **`scripts/ios/ios-patch-check.py`**: tries every patch of ours on another version of iOS and says what does not fit: programs, the clock, the modem's address in the kernel, files, boot jobs, new system calls, classes and methods we ask for. Finds all of 27.2's
+  known places by itself. `ios27-source-tars.sh IPSW` takes a new version's files out of the IPSW you downloaded, into a folder of its own.
+- Tests: `relish-userland/recovery/tests/recovery-test.py` runs the real program in an emulated processor with a pretend iOS disk; the iOS kernel with recovery was also started in QEMU (docs/QEMU_TESTING.md) up to its menu.
+
 ## 2026-12-31 (testing): iPhone Storage in Settings (works on the 7T Pro 5G)
 - **The page counted for ever because nobody answered it**: launchd leaves Apple's `spaceattributiond` out on this phone (its job asks for `filesystems: e-apfs` in the device tree). `relish-storaged` answers in its place, over the same protocol, and
   measures by itself: Apple's takes iOS and the apps to be on volumes of their own and would have left out every app in /Applications. Works for APFS and HFS+ roots. No boot image; `scripts/ios/storage-install.sh IP`, then restart.

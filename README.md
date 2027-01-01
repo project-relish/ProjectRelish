@@ -58,6 +58,7 @@ bash scripts/linux/setup.sh                                            # once, a
 ./build.sh -device guacamole -os iOS,Android -bootonly                 # a boot image: needs your own files in local.conf
 ```
 
+The whole way to a phone that starts iOS, step by step (iOS's files, firmware, root, `local.conf`, boot image, and what to do when it stops at the Apple logo): [docs/hfs-roots.md](docs/hfs-roots.md).
 Relish's own programs (Wi-Fi, sound, Bluetooth ...) build there too, with `bash scripts/linux/userland.sh`.
 
 `KERNEL_SDK_BOOTSTRAP` and `MACOS_FIREHOSE` in `local.conf` are not used on Linux. Kernels built there lack some of Apple's memory hardening, which only Apple's
@@ -128,8 +129,15 @@ Stutter: `sh scripts/ios/hitch.sh PHONE_IP` (relish58+) records late frames whil
 `bash scripts/ios/app-install.sh PHONE_IP` installs the Relish app (relish96+): resolution, refresh rate, speed and battery settings on the Home Screen, after the next restart.
 It also installs apps from IPA files (unencrypted ones; App Store downloads are refused), signed on the phone itself, with three switches per app: more memory, JIT (relish100+, not tested yet), and System app. An app is a user app unless that last one is on: the Home Screen can delete it, with its data. Apps put into /Applications by hand can be moved with the same switch.
 `bash scripts/ios/app-install.sh --build` only compiles it.
+
+`bash scripts/ios/finger-install.sh PHONE_IP` (7T Pro 5G, relish138+; the glass bubble from relish139): the fingerprint sensor under the screen unlocks iOS and, from relish140, works as Touch ID in apps (`touchid-install.sh`, to be tested); fingers are added in Settings > Touch ID & Passcode or in Relish > Fingerprint. It needs files from your own phone: [docs/fingerprint.md](docs/fingerprint.md).
 Logs and free space: `relish-clean`, installed with the app, keeps iOS's and our logs short by itself and warns when under 1.6 GB is free; by hand in the app under Storage, or `relish-clean status|now` on the phone.
 HEIC pictures (not tested on a phone yet): `bash scripts/ios/heic-install.sh PHONE_IP`, back with `PHONE_IP remove`; needs FFmpeg 8.1 built for iOS (`FFMPEG=FOLDER`) and the Venus decoder installed. Its test on a Mac: `video/heic/tests/run.sh`.
+
+**Recovery** (testing, relish133+; starts on the 7T Pro 5G, not tried on the 7 Pro): the boot menu's Recovery button. Checks iOS's disk, shows the log from before this start, restarts, powers off; it changes nothing on the disk. `build.sh` puts it into every boot image with iOS
+(`relish-userland/recovery`, needs clang; a boot menu built since 2026-12-31).
+**Updating iOS, apps and data kept** (testing, relish134+, 27.3.1 needs relish135+; 7T Pro 5G only so far): `python3 scripts/ios/ios-update.py PHONE_IP FOLDER --look`, then without `--look`, then recovery's Update iOS. FOLDER is the new version after `ios27-source-tars.sh` and `IOS27_RESEARCH=FOLDER bash scripts/ios/ios27-overlays.sh`.
+**Is a new iOS ready for Relish?** Download the iPhone 14 Pro's IPSW, then `bash scripts/ios/ios27-source-tars.sh FILE.ipsw` and `python3 scripts/ios/ios-patch-check.py FOLDER` (it prints the folder). Nothing is installed.
 
 **Updates over Wi-Fi** (testing, relish105+): `server/relish-server pair` on the Mac shows an address and a code for the Relish app (Updates > Update server); `server/relish-server run` then waits for the phone. Boot images, the
 graphics driver, helpers and your own IPA files come through it. It serves only your own builds. Without it everything works as before, with fastboot and the scripts.
@@ -145,7 +153,7 @@ Microphone (works on the 7T Pro 5G; run it once without an option first): `bash 
 
 Sensors: `bash scripts/ios/slpid-install.sh PHONE_IP` (then reboot), `--log` shows when each came up, the Wi-Fi start and failed power votes (`kern.sweet_rpmh_diag`);
 `sh scripts/ios/motion-pull.sh PHONE_IP` records what iOS asks of them.
-Tap to wake: `bash scripts/ios/tapwake.sh PHONE_IP` (`--undo`; `--log` records tap and raise to wake).
+Tap to wake (two taps from relish141): `bash scripts/ios/tapwake.sh PHONE_IP` (`--undo`; `--log` records tap and raise to wake).
 `sysctl kern.sweet_hid_motion_mute` (relish59+): motion services that send no events, a bit per slot.
 `sh scripts/ios/health-pull.sh PHONE_IP` fetches today's crash reports and the memory and storage counters.
 iPhone Storage in Settings: `bash scripts/ios/storage-install.sh PHONE_IP` (then restart; no boot image), `--check` records what happens while the page is open. New roots and the Relish app's installer have it.
@@ -184,5 +192,5 @@ of Apple's that does not run on these phones. The optional `relish-signd` runs A
 to make the signature. It calls itself Relish, uses a made-up hardware ID that is the same on every Relish phone and blank serial
 numbers, uses no Apple Account and decrypts nothing. If Apple refuses it, it stops. Online Siri needs one step more: a
 login to Apple's Siri server, made with the same code. It names no hardware at all. No attestation is faked, and no serial number of
-a real device is used. Apple's files are downloaded from Apple by whoever
+a real device is used there. iOS itself shows the phone's own OnePlus model and serial number, never an Apple one. Apple's files are downloaded from Apple by whoever
 builds it and are in no repository.

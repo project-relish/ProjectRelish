@@ -27,7 +27,7 @@ Snapdragon 855+, Adreno 640, 12 GB. Files, board notes and the install guide are
 | App Store | 🟡 | Browsing works with `relish-signd`. No sign-in or downloads |
 | Cellular | ❌ | The 5G modem runs its own firmware and sleeps; nothing talks to it yet |
 | System sleep | ❌ | The screen turns off and most of the hardware rests (106 mA, from 598), but the phone does not suspend |
-| Fingerprint | ❌ | The sensor only talks to TrustZone; looked at, not started |
+| Fingerprint | ❌ | Begun: a finger can be added and is found again, unlocking works and refuses a wrong finger (relish138); adding in the Relish app is to be tested (docs/fingerprint.md) |
 
 ## macOS 27.2
 

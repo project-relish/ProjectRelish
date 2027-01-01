@@ -50,6 +50,12 @@ JOBS = {
         'ProgramArguments': ['/var/local/bin/relish-signd', '-home', '/var/local/signd', '-roots', '/var/local/signd/roots.pem'],
         'StandardOutPath': '/var/local/signd/log', 'StandardErrorPath': '/var/local/signd/log',
         'JetsamProperties': {'JetsamPriority': 100, 'JetsamMemoryLimit': -1}}),
+    # 2027-01-01: the fingerprint sensor under the screen (relish-userland/ios/fp/serve.c; finger-install.sh)
+    'fpd': ('/System/Library/LaunchDaemons/org.relish.fpd.plist', {
+        'Label': 'org.relish.fpd', 'ProgramArguments': ['/var/local/bin/relish-fpd', '/var/local/fp', 'serve'], 'RunAtLoad': True,
+        'KeepAlive': True, 'ThrottleInterval': 10, 'POSIXSpawnType': 'Interactive', 'ExitTimeOut': 25,
+        'StandardOutPath': '/var/local/relish-fpd.out', 'StandardErrorPath': '/var/local/relish-fpd.out',
+        'JetsamProperties': {'JetsamPriority': 190, 'JetsamMemoryLimit': -1}}),
     # the unified log of the first 240 s of every boot (mkios27root-mac.sh's job): wifid's auto-join decisions
     'bootlog': ('/System/Library/LaunchDaemons/com.sweet.bootlog.plist', {
         'Label': 'com.sweet.bootlog', 'RunAtLoad': True, 'KeepAlive': False, 'POSIXSpawnType': 'Interactive',

@@ -241,12 +241,15 @@ ios_boot() {
 	[ -f "$pk" ] || die "the iOS prelink made no kernel in $w/prelink"
 	fi
 
+	step "Relish Recovery"
+	python3 "$top/relish-userland/recovery/mkrecovery.py" "$w/recovery.bin"
+
 	step "iOS device tree"
 	local ramflag=; [ -z "$RAM" ] || ramflag="--ram $RAM"
 	local umflag=; [ "$GPUUM" = 0 ] || umflag=--gpuum
 	# shellcheck disable=SC2086
 	RELISH_RESEARCH=$RELISH_RESEARCH RELISH_DTB=$RELISH_DTB \
-		python3 "$SHIMR/tools/mkadt.py" "$w/ios.adt" $IOS_ADT_FLAGS $ramflag $umflag ${map[@]+"${map[@]}"}
+		python3 "$SHIMR/tools/mkadt.py" "$w/ios.adt" $IOS_ADT_FLAGS $ramflag $umflag ${map[@]+"${map[@]}"} --recovery "$w/recovery.bin"
 
 	step "iOS boot-args"
 	local args
@@ -307,6 +310,8 @@ pack() {
 		[ -z "${DETAIL_IOS:-}" ] || echo "detail.ios=$DETAIL_IOS"
 		[ -z "${TITLE_MACOS:-}" ] || echo "title.macos=$TITLE_MACOS"
 		[ -z "${DETAIL_MACOS:-}" ] || echo "detail.macos=$DETAIL_MACOS"
+		# the menu's Recovery button: iOS's kernel with these words (relish-xnu-sm8150 bsd/dev/sweet_recovery.c); -v: its text until the menu is there
+		[ "$WANT_IOS" = 0 ] || echo "recovery=-v sweetrecovery=1 sweetgpu=0 sweetcamhw=0 sweetabp=0 sweetmailbox=0 sweetboxroot=0 !sweetaudio !sweetpasscode !tu-cb"
 		grep -v '^[[:space:]]*#' "$here/boot-options.conf" | grep -v '^[[:space:]]*$' || true
 	} > "$cfg"
 	[ "$WANT_IOS" = 0 ] || tag=${tag}ios-

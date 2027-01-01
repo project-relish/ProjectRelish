@@ -6,7 +6,7 @@ powerd's PackAuthManager support check (iOS 27.2 powerd, ~0x10000c71c) is
 MobileGestalt answers that question from the identity we run as (iPhone 14 Pro: true) and does not take it from
 the cache, so powerd waits forever for an auth service (AppleBatteryAuth) this phone cannot have: Settings'
 Battery Health spins ("Not initializing due to auth not passing ... failedAuthServiceFlags=800000").
-This patch makes the first test always say "unsupported" (cbz w0 -> b, same target). powerd's open source
+This patch makes the first test always say "unsupported" (cbz w0 -> b, same target; 27.2 and 27.3.1 place that target differently). powerd's open source
 (BatteryTimeRemaining.m) treats "not supported" as legacy devices without auth; it does NOT claim the battery is
 genuine (no trusted state is produced). 2026-11-26.
 
@@ -20,15 +20,23 @@ spec = importlib.util.spec_from_file_location("bt", HERE / "patch-bluetool27-pro
 bt = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bt)
 
-# bl _MGGetBoolAnswer ; cbz w0, +0xc ; bl <device class check> ; tbz w0, #0, +0xc  (the cbz is patched)
-CBZ, B = 0x34000060, 0x14000003
+# bl _MGGetBoolAnswer ; cbz w0, <no> ; bl <device class check> ; tbz/tbnz w0, #0, ...   and at <no>, a few instructions on: mov w19, #0 ; bl or b
+# 27.2: <no> is 3 instructions after the cbz, 27.3.1 (one more question in between): 5
+NO = 0x52800013
+
+
+def call(w):
+    return w >> 26 == 0x25
 
 
 def find(b: bytes) -> int:
     hits = []
     for off in range(0, len(b) - 16, 4):
         w = struct.unpack_from("<IIII", b, off)
-        if w[0] >> 26 == 0x25 and w[1] == CBZ and w[2] >> 26 == 0x25 and w[3] == 0x36000060:
+        if not (call(w[0]) and w[1] & 0xFF00001F == 0x34000000 and call(w[2]) and w[3] & 0xFEF8001F == 0x36000000):
+            continue
+        n = w[1] >> 5 & 0x7FFFF
+        if 3 <= n <= 8 and off + 4 + 4 * n + 4 <= len(b) and struct.unpack_from("<I", b, off + 4 + 4 * n)[0] == NO:
             hits.append(off + 4)
     return hits
 
@@ -54,7 +62,7 @@ def main() -> int:
         return 1
     off = hits[0]
     patched = bytearray(data)
-    struct.pack_into("<I", patched, off, B)
+    struct.pack_into("<I", patched, off, 0x14000000 | (struct.unpack_from("<I", data, off)[0] >> 5 & 0x7FFFF))
     pages = bt.refresh_page_hashes(patched)
     tmp = dst.with_name(dst.name + ".new")
     tmp.write_bytes(patched)

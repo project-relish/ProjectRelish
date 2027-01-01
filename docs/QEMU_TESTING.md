@@ -99,3 +99,17 @@ Inside the specified output directory:
 - `regs.txt`: Register state dumped via QMP at the end of the run.
 - `qemu.log`: Guest exceptions (interrupts, data aborts, translation faults).
 - `result.json`: Automated status summary (`no_panic_observed`, `panic`, `blank_screen`, or `incomplete_decode`).
+
+---
+
+## Relish Recovery in QEMU (2026-12-31)
+
+Recovery needs no iOS disk, so its whole start can be seen: the RAM disk, our `/sbin/launchd`, the menu ("iOS's disk does not answer" is right there). The kernel's clock chip is the one thing to leave out: in a copy of the payload, `_sweet_rtc_init`'s first
+two instructions become `mov x0, #0; ret`.
+
+```sh
+python3 ../relish-userland/recovery/mkrecovery.py rec.bin
+python3 ../relish-shim/tools/mkadt.py q.adt --qemu --recovery rec.bin
+python3 ../relish-shim/tools/mkpayload.py KERNEL q.adt q.bin --cmdline "-v cpus=1 rd=ufsroot0 sweetrecovery=1 sweetgpu=0 sweetabp=0 wdt=-1"
+python3 scripts/ios/qemu-sweet.py q.bin out --secs 60
+```

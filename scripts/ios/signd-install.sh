@@ -3,11 +3,12 @@
 # because iOS's FairPlay code fails there (-42184). Source and explanation: relish-userland/ios/signd. On the Mac:
 #   bash scripts/ios/signd-install.sh --check          no phone: does Apple accept a signer that calls itself Relish?
 #   bash scripts/ios/signd-install.sh PHONE_IP         build and install; no reboot, no respring
+#   bash scripts/ios/signd-install.sh PHONE_IP --look     changes nothing: is the signer running, does it sign, do the programs load its library
 #   bash scripts/ios/signd-install.sh PHONE_IP --test [Stocks|AppStore|Siri]  open the app when it says so: what it asked for, what failed
 # Needs Xcode, and: brew install go cmake. Everything downloaded (ipatool's and Unicorn's source, four files of Apple's OS X
 # 10.9 update from Apple) stays on this Mac and the phone, never in a repo. No sudo.
 set -euo pipefail
-[ $# -ge 1 ] || { sed -n 2,9p "$0"; exit 2; }
+[ $# -ge 1 ] || { sed -n 2,10p "$0"; exit 2; }
 S=$(cd "$(dirname "$0")" && pwd); top=$(cd "$S/../../.." && pwd); src=$top/relish-userland/ios/signd
 B=$top/build/signd; NAME="Relish/1.0"
 LOWER=${LOWER_MACHO:-$top/relish-shim/tools/pac/lower-macho.py}
@@ -17,6 +18,18 @@ MACCACHE=$HOME/Library/Caches/ipatool/sap/apple-assets-v2
 step() { printf '\n== %s\n' "$*"; }
 ip=$1
 p() { ssh -o LogLevel=ERROR -o ConnectTimeout=8 -o HostName="$ip" guac "$@" 2> >(grep -v "^debug1:" >&2); }
+
+if [ "${2:-}" = --look ]; then
+	p "true" </dev/null || { echo "phone not reached at $ip"; exit 1; }
+	step "the signer"
+	p "sw_vers -productVersion 2>/dev/null || true; ls -l /var/local/bin/relish-signd $LIB $D $D/Library/Caches/ipatool/sap/apple-assets-v2 2>&1; ls -l /var/run/relish-signd.sock 2>&1; ps -axo pid,rss,etime,comm | grep relish-signd || echo 'NOT RUNNING'; tail -45 $D/log" </dev/null | cut -c1-220
+	step "a signature now, by itself"
+	p "/var/local/bin/relish-signd -check -home $D -roots $D/roots.pem 2>&1 | tail -5" </dev/null || true
+	step "who loads $LIB"
+	F=/System/Library/PrivateFrameworks
+	p "for f in /Applications/AppStore.app/AppStore $F/AppStoreDaemon.framework/Support/appstored $F/AppStoreComponents.framework/Support/appstorecomponentsd $F/JetCore.framework/Support/jetpackassetd $F/AssistantServices.framework/assistantd /Applications/Stocks.app/Stocks $F/NewsDaemon.framework/newsd /System/Library/ExtensionKit/Extensions/ProductPageExtension.appex/ProductPageExtension; do grep -q $LIB \$f && echo \"yes  \$f\" || echo \"NO   \$f\"; done; /var/local/bin/lsreg -t com.apple.AppStore 2>&1; ls -d /private/var/containers/Bundle/Application/*/AppStore.app 2>/dev/null" </dev/null || true
+	exit 0
+fi
 
 if [ "${2:-}" = --test ]; then
 	app=${3:-Stocks}

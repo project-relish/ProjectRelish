@@ -1,6 +1,6 @@
 #!/bin/sh
-# Read the SWEET console log (kernel patch 0047) from a phone booted into
-# OrangeFox recovery (fastboot boot recovery/recovery.img; adb root shell).
+# What iOS (or macOS) said before it stopped, hung or restarted: its kernel log is on the phone's storage, outside every partition, and stays there while
+# Android runs. From Android with root on USB (Magisk; LineageOS, crDroid ...: Developer options > Rooted debugging) or from a recovery with adb. Mac or Linux.
 #   tools/sweet-log-pull.sh [-s SERIAL] OUT.txt
 # Only reads: 1025 blocks (4 KiB) at the end of LUN 0 below the boot-menu block (or the end of PART=name).
 set -eu
@@ -18,6 +18,9 @@ if [ "${1:-}" = "-s" ]; then
 	shift
 	ADB="adb -s $SERIAL"
 fi
+
+# LineageOS and its relatives have no su; adb itself becomes root there
+[ "$($ADB shell id -u 2>/dev/null | tr -d '\r')" = 0 ] || { $ADB root >/dev/null 2>&1 || true; sleep 2; $ADB wait-for-device; }
 
 out=${1:?usage: sweet-log-pull.sh [-s SERIAL] OUT.txt}
 command -v adb >/dev/null 2>&1 || { echo "Error: adb not found in PATH" >&2; exit 1; }

@@ -45,7 +45,7 @@ put() {	# FILE PATH MODE: whole or not at all
 }
 echo "== build"
 A=$W/Relish.app; mkdir "$A"
-cc -fobjc-arc -o "$A/Relish" "$U/settings/main.m" "$U/settings/apps.m" "$U/settings/updates.m" -framework UIKit -framework Foundation -framework UniformTypeIdentifiers
+cc -fobjc-arc -o "$A/Relish" "$U/settings/main.m" "$U/settings/apps.m" "$U/settings/updates.m" "$U/settings/finger.m" "$U/settings/enroll.m" "$U/settings/ask.m" -framework UIKit -framework Foundation -framework UniformTypeIdentifiers
 cp "$U/settings/Info.plist" "$U/settings/AppIcon60x60@2x.png" "$U/settings/AppIcon60x60@3x.png" "$A/"
 # the icon for dark mode: only an asset catalog can hold one; without it iOS darkens the plain icon by itself
 mkdir "$W/icons"

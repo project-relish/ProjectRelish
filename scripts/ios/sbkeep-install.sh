@@ -13,18 +13,20 @@ TOOLS=$(cd "$(dirname "$0")" && pwd)
 R=$(cd "$TOOLS/../../.." && pwd)
 LOWER=${LOWER_MACHO:-$R/relish-shim/tools/pac/lower-macho.py}
 SRC=$R/relish-userland/ios/jb/sbkeep.m
+FINGER=$R/relish-userland/ios/jb/sbfinger.m		# the lock screen's part of the fingerprint sensor; does nothing without it
+GLASS=$R/relish-userland/ios/jb/sbglass.m		# its glass bubble; the same
 SB=/System/Library/CoreServices/SpringBoard.app/SpringBoard
 PHONE="-o LogLevel=ERROR -o HostName=$1 guac"
 if [ "${2:-}" = "--undo" ]; then
 	ssh $PHONE "[ -f $SB.pre-sbkeep ] && cp -p $SB.pre-sbkeep $SB.new && mv $SB.new $SB && killall SpringBoard; ls -l $SB $SB.pre-sbkeep"
 	exit 0
 fi
-for f in "$LOWER" "$SRC"; do [ -f "$f" ] || { echo "missing: $f" >&2; exit 1; }; done
+for f in "$LOWER" "$SRC" "$FINGER" "$GLASS"; do [ -f "$f" ] || { echo "missing: $f" >&2; exit 1; }; done
 W=$(mktemp -d /tmp/sbkeep.XXXXXX)
 trap 'rm -rf "$W"' EXIT
 xcrun --sdk iphoneos clang -arch arm64e -mios-version-min=16.0 -isysroot "$(xcrun --sdk iphoneos --show-sdk-path)" \
-	-O2 -Wall -fobjc-arc -dynamiclib -install_name /usr/lib/sbkeep.dylib -o "$W/sbkeep.dylib" "$SRC" \
-	-framework Foundation -Wl,-not_for_dyld_shared_cache
+	-O2 -Wall -fobjc-arc -dynamiclib -install_name /usr/lib/sbkeep.dylib -o "$W/sbkeep.dylib" "$SRC" "$FINGER" "$GLASS" \
+	-framework Foundation -framework UIKit -framework QuartzCore -framework CoreGraphics -Wl,-not_for_dyld_shared_cache
 codesign -f -s - "$W/sbkeep.dylib"
 python3 "$LOWER" "$W/sbkeep.dylib"
 if [ "$1" = --build ]; then mkdir -p "$2"; cp "$W/sbkeep.dylib" "$2/sbkeep.dylib"; echo "== built into $2"; exit 0; fi
@@ -46,4 +48,4 @@ fi
 ssh $PHONE 'touch /var/local/gl.log; chmod 666 /var/local/gl.log; killall SpringBoard'
 echo "== respringing; SpringBoard's own lines in 12 s:"
 sleep 12
-ssh $PHONE 'grep "SBK\[" /var/local/gl.log | tail -18; ps ax | grep "[S]pringBoard.app/SpringBoard"'
+ssh $PHONE 'grep "SBK\[" /var/local/gl.log | tail -20; ps ax | grep "[S]pringBoard.app/SpringBoard"'

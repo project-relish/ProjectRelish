@@ -10,7 +10,7 @@
 #   tools/mkios27root-mac.sh [SIZE]        (SIZE default 30g)  -> research/ios27.2/ios27-root.cdr (raw)
 #
 # Environment (2026-11-29, for other boards; the defaults build guacamole's root as before):
-#   IOS27_RESEARCH=DIR  the tars, overlays and extras/ (default research/ios27.2 beside tools/)
+#   IOS27_RESEARCH=DIR  the tars, overlays and extras/ (default ProjectRelish/research/ios27.2, as in the other scripts)
 #   ROOT_NAME=NAME      output DIR/NAME.{sparseimage,cdr,simg} (default ios27-root)
 #   EXTRAS_FW=DIR       the firmware tree instead of extras/fw (tools/hotdogg-extras.sh makes hotdogg's)
 #   USERLAND_OUT=DIR    the built userland (default userland/out beside tools/)
@@ -50,7 +50,9 @@ O=${USERLAND_OUT:-$USRC/out}
 if [ $LINUX = 0 ] && { [ ! -f "$O/Relish.app/Relish" ] || [ ! -f "$O/relish-settingsd" ] || [ ! -f "$O/sbkeep.dylib" ]; }; then
 	bash "$TOOLS/app-install.sh" --build "$O"; bash "$TOOLS/sbkeep-install.sh" --build "$O"
 fi
-cd "${IOS27_RESEARCH:-$TOOLS/../research/ios27.2}"
+RES=${IOS27_RESEARCH:-$TOOLS/../../research/ios27.2}
+[ -d "$RES" ] || { echo "no folder $RES: scripts/ios/ios27-source-tars.sh makes it (another place: IOS27_RESEARCH=DIR)" >&2; exit 1; }
+cd "$RES"
 NAME=${ROOT_NAME:-ios27-root}
 # OUT_DIR=DIR (2026-12-07): put the images (sparseimage, .cdr / .apfs) there instead of next to the tars, e.g. on
 # the external SSD when the internal disk is short of space.
@@ -658,7 +660,7 @@ $SHA "$NAME.cdr"
 # (2026-11-20: corrupted dyld and the cache on the phone, launchd crashed).
 if [ -n "${ROOTFILE_MAP:-}" ]; then
 	python3 "$TOOLS/rootfile-simg.py" "$ROOTFILE_MAP" "$NAME.cdr" "$NAME-userdata.simg"
-	echo "flash (writes only inside the root file): fastboot flash userdata $NAME-userdata.simg"
+	echo "flash (writes only inside the root file): fastboot -S 512M flash userdata $NAME-userdata.simg"
 else
 	python3 "$TOOLS/hfs2simg.py" "$NAME.cdr" "$NAME.simg"
 fi

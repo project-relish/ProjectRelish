@@ -23,9 +23,31 @@ linux-apfs-rw, or apfs-fuse. About 70 GB free. Nothing is mounted for writing: `
    (`scripts/fetch-prebuilt.sh`; `scripts/prebuilt.conf` says which). `USERLAND_OUT=` (relish-userland's `ios/out`) and `METAL_BUNDLE=` (relish-gpu's `NativeAdrenoMetal.bundle`) name your own from a Mac instead.
    The helpers can be built on Linux as well: `bash scripts/linux/setup.sh` (once), `bash scripts/linux/userland.sh`, then `USERLAND_OUT=../relish-userland/ios/out`; that folder has no Relish app and no sbkeep, the release does.
    - partition: `bash scripts/ios/mkios27root-mac.sh 30g`, then `fastboot flash ios27 ios27-root.simg`
-   - file: make `/data/apple/apple.img` and its map once on the phone (`scripts/ios/sweet-rootfile/README.md`), then
-     `ROOTFILE_MAP=apple.img.map bash scripts/ios/mkios27root-mac.sh`, then `fastboot flash userdata ios27-root-userdata.simg`. That writes only inside the file; Android's data stays.
-5. The boot image: `./build.sh -device NAME -os iOS,Android -bootonly -iosroot hfsfile` (or `partition`), with `IOS_MAP` in `local.conf` for a file.
+   - file: make `/data/apple/apple.img` and its map once on the phone (`scripts/ios/sweet-rootfile/README.md`; userdata must be unencrypted ext4), then
+     `ROOTFILE_MAP=apple.img.map bash scripts/ios/mkios27root-mac.sh`, then `fastboot -S 512M flash userdata ios27-root-userdata.simg`. That writes only inside the file; Android's data stays. (`-S 512M`: the 7 Pro's
+     bootloader takes 768 MB at a time.)
+5. `local.conf` in the ProjectRelish folder. For a 7 Pro with iOS only, on Linux, these lines are all (`local.conf.example` explains the others):
+
+   ```
+   STOCK_BOOT=/path/to/boot_a.img                  # the phone's own boot image
+   SHIM_BUILD=1                                    # builds the boot menu (aarch64-linux-gnu-gcc)
+   RELISH_RESEARCH=/path/to/ProjectRelish/research/ios27.2     # steps 1 and 3 put the device tree and the graphics firmware there
+   RELISH_DTB=/path/to/ProjectRelish/research      # the vibration motor's data, if you have it
+   IOS_MAP=/path/to/apple.img.map                  # only for a file
+   ```
+6. The boot image: `./build.sh -device guacamole -os iOS,Android -bootonly -iosroot hfsfile` (or `partition`). It prints the two fastboot commands. Slot B must be the active one: `fastboot --set-active=b`.
+
+**Android in the boot menu**: on the 7 Pro the menu starts Android from slot **A** (`boot_a`, `system_a` ...), because Relish's boot image takes slot B's place. Android installed in slot B cannot start from it (its `init` fails); flash that Android's own
+`boot_b` back to use it, or install Android into slot A.
+
+## iOS does not come up
+
+The kernel keeps its log on the phone's storage, outside every partition, also when the screen shows only the Apple logo. Leave iOS alone for five minutes, start Android (root on USB, as in step 3) and run
+
+`bash scripts/ios/sweet-log-pull.sh ios-log.txt`
+
+It only reads. It holds the last start's 4 MB, so fetch it before you start iOS again. The first start of a new root takes longer than later ones. To send it with an issue: the file, your boot options, and what step 4 printed (its lines with WARNING above all).
+With relish133 or newer the boot menu's Recovery shows the same log on the phone and checks the disk.
 
 Whenever `apple.img` is made anew or grown its map changes: build both images again.
 

@@ -10,7 +10,9 @@ MACOS_FIREHOSE=/path/to/libfirehose_kernel.a
 STOCK_BOOT=/path/to/boot_a.bin
 # A built shim Image for this phone (relish-shim/shim/build.sh BOARD=hotdogg); build.sh will build it itself later
 SHIM_IMAGE=/path/to/shim/out/Image
-# Apple device trees (research/ios26/d73ap.adt) and the phone's firmware (research/gpu/fw-hotdogg, dtb/hotdogg/...)
+# Apple's device tree (d73ap.adt) and the phone's graphics firmware. The 7 Pro, with everything from our scripts: .../ProjectRelish/research/ios27.2, nothing to
+# copy (ios27-source-tars.sh and mkwlanfw.sh put both there). The 7T Pros: gpu/fw-hotdogg or gpu/fw-hotdog in it. RELISH_DTB: the vibration motor's data
+# (haptics/, hotdogg/); any existing folder will do, then without vibration
 RELISH_RESEARCH=/path/to/research
 RELISH_DTB=/path/to/dtb
 # The root files' extent maps, pulled from the phone (/data/apple/macos.img.map, /data/apple/apple.img.map)
